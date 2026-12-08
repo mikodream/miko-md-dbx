@@ -263,6 +263,36 @@ try {
   splitRadio.checked = true;
   splitRadio.dispatchEvent(new win.Event("change", { bubbles: true }));
 
+  // 导出按钮：移入 Markdown 工具栏，图标化
+  ok("导出按钮在 Markdown 工具栏", !!$("#md-toolbar #btn-export") && !$(".doc-head #btn-export"));
+  ok("导出按钮是图标按钮", !!$("#btn-export").querySelector("svg.tb-ico") && !$("#btn-export").textContent.trim(),
+    $("#btn-export").outerHTML.slice(0, 160));
+
+  // 多标签页
+  const tabCss = (css.match(/\.doc-tab \{[^}]*\}/) || [""])[0];
+  ok("标签组件有圆角", /border-radius:\s*var\(--md-radius-sm\)/.test(tabCss), tabCss);
+  ok("标题栏是标签容器", !!$(".doc-head #doc-tabs[role=tablist]") && $("#doc-tabs").children.length >= 1);
+  const firstTab = $("#doc-tabs .doc-tab");
+  ok("标签带关闭按钮", !!firstTab.querySelector("button.doc-tab-close svg.doc-tab-close-ico"));
+  ok("标签有激活态", firstTab.classList.contains("is-active"), firstTab.className);
+
+  const zhouRow = all(".tree-row").find((r) => r.dataset.kind === "note" && r.dataset.path === "工作/周报.md");
+  zhouRow.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  await waitFor(() => $("#editor").value.includes("管道重构"), "打开第二篇笔记");
+  ok("打开第二篇笔记新增标签", $("#doc-tabs").children.length === 2,
+    [...$("#doc-tabs").children].map((n) => n.dataset.path).join(","));
+  ok("新标签成为激活态", all("#doc-tabs .doc-tab").find((n) => n.classList.contains("is-active")).dataset.path === "工作/周报.md");
+  const idxTab = all("#doc-tabs .doc-tab").find((n) => n.dataset.path === "索引.md");
+  idxTab.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  await waitFor(() => $("#editor").value.includes("改过了"), "切回第一篇笔记");
+  ok("切换标签保留各处编辑内容", $("#editor").value.includes("改过了") && $("#doc-title").textContent === "索引.md",
+    $("#doc-title").textContent);
+  const zhouTab = all("#doc-tabs .doc-tab").find((n) => n.dataset.path === "工作/周报.md");
+  zhouTab.querySelector(".doc-tab-close").dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  await waitFor(() => $("#doc-tabs").children.length === 1, "关闭标签");
+  ok("关闭按钮关闭标签", $("#doc-tabs").children.length === 1 && $("#doc-tabs .doc-tab").dataset.path === "索引.md",
+    $("#doc-tabs").innerHTML.slice(0, 160));
+
   // 搜索
   $("#search").value = "管道";
   $("#search").dispatchEvent(new win.Event("input", { bubbles: true }));

@@ -9,7 +9,7 @@
     zh: {
       searchPlaceholder: "搜索笔记标题或内容…", searchHint: "↑↓ 选择 · Enter 打开 · Esc 关闭", searchEmptyHint: "输入关键字搜索笔记标题或内容",
       nameMatch: "文件名", newNote: "新建笔记", newFolder: "新建文件夹", importMd: "导入 .md", importFolder: "导入文件夹",
-      backup: "备份", restore: "恢复", openFs: "文件浏览器", refresh: "刷新", more: "更多", exportNote: "导出", treeTitle: "目录", backToTree: "返回目录", resultsTitle: "搜索结果", clearSearch: "清除",
+      backup: "备份", restore: "恢复", openFs: "文件浏览器", refresh: "刷新", more: "更多", exportNote: "导出", treeTitle: "目录", backToTree: "返回目录", resultsTitle: "搜索结果", clearSearch: "清除", closeTab: "关闭标签",
       viewEdit: "实时", viewSplit: "分屏", viewPreview: "阅读", treeEmpty: "笔记库还是空的", listEmpty: "从左边目录树选一篇笔记",
       movedTo: "已移动到 {dir}", moveSelf: "不能移动到它自己或它的子目录", moveSameDir: "已经在这个目录里了", noResults: "没有匹配的内容",
       statusSaved: "已保存", statusUnsaved: "未保存", statusSaving: "保存中…", statusFailed: "保存失败", autoSave: "自动保存", words: "字",
@@ -41,7 +41,7 @@
     en: {
       searchPlaceholder: "Search titles or content…", searchHint: "↑↓ Navigate · Enter Open · Esc Close", searchEmptyHint: "Type to search note titles or content",
       nameMatch: "Filename", newNote: "New note", newFolder: "New folder", importMd: "Import .md", importFolder: "Import folder",
-      backup: "Backup", restore: "Restore", openFs: "File browser", refresh: "Refresh", more: "More", exportNote: "Export", treeTitle: "Folders", backToTree: "Back to folders", resultsTitle: "Results", clearSearch: "Clear",
+      backup: "Backup", restore: "Restore", openFs: "File browser", refresh: "Refresh", more: "More", exportNote: "Export", treeTitle: "Folders", backToTree: "Back to folders", resultsTitle: "Results", clearSearch: "Clear", closeTab: "Close tab",
       viewEdit: "Live (WYSIWYG)", viewSplit: "Split", viewPreview: "Reading", treeEmpty: "The vault is empty", listEmpty: "Pick a note from the folder tree",
       movedTo: "Moved to {dir}", moveSelf: "Cannot move a folder into itself", moveSameDir: "Already in this folder", noResults: "No matches",
       statusSaved: "Saved", statusUnsaved: "Unsaved", statusSaving: "Saving…", statusFailed: "Save failed", autoSave: "Auto save", words: "words",
@@ -80,7 +80,7 @@
   const SAVE_LABEL = { saved: "statusSaved", unsaved: "statusUnsaved", saving: "statusSaving", failed: "statusFailed" };
   const S = {
     locale: "zh", connectionId: null, booted: false, vault: null, stats: null, tree: [], collapsed: new Set(), currentDir: "", entries: [],
-    note: { path: "", name: "", modifiedAt: 0, dirty: false }, hits: null, searchTimer: null, viewMode: "split", autoSave: true,
+    note: { path: "", name: "", modifiedAt: 0, dirty: false }, tabs: [], hits: null, searchTimer: null, viewMode: "split", autoSave: true,
     searchModalHits: [], searchModalActive: 0, searchModalTimer: null, searchModalSeq: 0,
     saveState: "saved", saveTimer: null, savingHandle: null, previewTimer: null, cursor: new Map(), bannerAction: null,
     pane: "tree", previewToken: 0, liveToken: 0, liveRendering: false, liveComposing: false, liveRange: null, assets: new Map(), dragDepth: 0, lastError: "", drag: null, pd: null, dropHint: null,
@@ -343,7 +343,7 @@
     dom.nocHint.textContent = t("noContextHint");
     renderStatus(); renderViewButtons(); renderDocTitle();
   }
-  const setSaveState = (next) => { S.saveState = next; renderStatus(); };
+  const setSaveState = (next) => { S.saveState = next; renderStatus(); updateTabStates(); };
 
   function renderStatus() {
     if (!dom.statusPath) return;
@@ -377,6 +377,7 @@
     const has = !!S.note.path, empty = !S.stats || !S.stats.notes;
     dom.docTitle.textContent = S.note.path;
     dom.editor.disabled = !has; dom.placeholder.hidden = has; dom.exportBtn.disabled = !has;
+    renderTabs();
     if (has) return;
     dom.phTitle.textContent = empty ? t("emptyTitle") : t("listEmpty");
     dom.phBody.textContent = empty ? t("emptyBody") : "";
@@ -541,6 +542,13 @@
       paths: ["M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z",
         "M9 9.5a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0"],
       polys: ["6 18 11 13 15 17 17.5 14.5 21 18"]
+    },
+    // 关闭标签：叉号
+    close: { lines: [[6, 6, 18, 18], [18, 6, 6, 18]] },
+    // 导出：托盘 + 向上箭头
+    exportIcon: {
+      paths: ["M12 3v11"],
+      polys: ["8 7 12 3 16 7", "4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"]
     }
   };
 
@@ -596,6 +604,8 @@
 
   // 编辑器工具栏：按钮只显示图标，文字进 title / aria-label
   const MD_ACTS = ["h1", "h2", "p", "bold", "italic", "code", "codeblock", "link", "ul", "task", "quote", "hr", "image"];
+  // 工具栏里没有 data-md 的独立动作按钮（导出）
+  const TB_ICONS = [["btn-export", "exportIcon"]];
 
   function renderMdToolbar() {
     MD_ACTS.forEach((action) => {
@@ -604,6 +614,50 @@
       btn.textContent = "";
       const svg = svgIcon(action, "tb-ico");
       if (svg) btn.appendChild(svg);
+    });
+    TB_ICONS.forEach((pair) => {
+      const btn = $(pair[0]);
+      if (!btn) return;
+      btn.textContent = "";
+      const svg = svgIcon(pair[1], "tb-ico");
+      if (svg) btn.appendChild(svg);
+    });
+  }
+
+  /* ── 多标签页 ───────────────────────────────────────── */
+  function renderTabs() {
+    const root = dom.docTabs;
+    if (!root) return;
+    root.textContent = "";
+    S.tabs.forEach((tab) => {
+      const active = tab === S.note;
+      const node = el("div", {
+        class: "doc-tab" + (active ? " is-active" : "") + (tab.dirty ? " is-dirty" : ""),
+        role: "tab", "aria-selected": active ? "true" : "false",
+        title: tab.path, dataset: { path: tab.path }
+      });
+      node.appendChild(el("span", { class: "doc-tab-label", text: tab.name || tab.path.split("/").pop() || tab.path }));
+      const close = el("button", { class: "doc-tab-close", type: "button", title: t("closeTab"), "aria-label": t("closeTab") });
+      const ico = svgIcon("close", "doc-tab-close-ico");
+      if (ico) close.appendChild(ico);
+      close.addEventListener("click", (e) => { e.stopPropagation(); closeTab(tab); });
+      node.appendChild(close);
+      node.addEventListener("click", () => switchTab(tab));
+      node.addEventListener("auxclick", (e) => { if (e.button === 1) { e.preventDefault(); closeTab(tab); } });
+      root.appendChild(node);
+    });
+  }
+
+  // 打字/保存时只切换类名，不整块重建标签，避免抢焦点
+  function updateTabStates() {
+    const root = dom.docTabs;
+    if (!root) return;
+    Array.from(root.children).forEach((node) => {
+      const tab = S.tabs.find((tb) => tb.path === node.dataset.path);
+      if (!tab) return;
+      node.classList.toggle("is-active", tab === S.note);
+      node.classList.toggle("is-dirty", !!tab.dirty);
+      node.setAttribute("aria-selected", tab === S.note ? "true" : "false");
     });
   }
 
@@ -710,13 +764,16 @@
     try {
       const res = await call("notes/move", { path: drag.path, targetDir });
       const movedPath = res.path || joinRelPath(targetDir, drag.path.split("/").pop());
-      // 当前打开的笔记被移动（或是被移动文件夹里的笔记）时跟着换路径，编辑内容不动
-      if (S.note.path === drag.path || S.note.path.indexOf(drag.path + "/") === 0) {
-        S.note.path = movedPath + S.note.path.slice(drag.path.length);
-        S.currentDir = dirname(S.note.path);
-      } else {
-        S.currentDir = targetDir;
-      }
+      // 所有受影响的标签都跟着换路径（包括文件夹里的笔记），编辑内容不动
+      const activeMoved = S.note.path === drag.path || S.note.path.indexOf(drag.path + "/") === 0;
+      S.tabs.forEach((tab) => {
+        if (tab.path !== drag.path && tab.path.indexOf(drag.path + "/") !== 0) return;
+        const nextPath = movedPath + tab.path.slice(drag.path.length);
+        const cursor = S.cursor.get(tab.path);
+        if (cursor) { S.cursor.delete(tab.path); S.cursor.set(nextPath, cursor); }
+        tab.path = nextPath;
+      });
+      S.currentDir = activeMoved ? dirname(S.note.path) : targetDir;
       S.collapsed.delete(targetDir);
       await refreshTree();
       renderTopbar(); renderStatus(); renderDocTitle();
@@ -1273,7 +1330,7 @@
 
   function onLiveKeydown(e) {
     const meta = e.metaKey || e.ctrlKey, key = String(e.key || "");
-    if (meta && !e.shiftKey && (key === "s" || key === "S")) { e.preventDefault(); syncFromLive(); flushSave(); return; }
+    if (meta && !e.shiftKey && (key === "s" || key === "S")) { e.preventDefault(); syncFromLive(); flushAllTabs(); return; }
     if (meta && !e.shiftKey && (key === "b" || key === "B")) { e.preventDefault(); try { document.execCommand("bold"); } catch (err) { /* ignore */ } syncFromLive(); return; }
     if (meta && !e.shiftKey && (key === "i" || key === "I")) { e.preventDefault(); try { document.execCommand("italic"); } catch (err) { /* ignore */ } syncFromLive(); }
   }
@@ -1301,11 +1358,19 @@
   /* ── 刷新 ── */
 
   /* ── 笔记读写 ── */
-  const blankNote = () => ({ path: "", name: "", modifiedAt: 0, dirty: false });
+  // S.note 始终指向当前激活的标签对象；S.tabs 保存所有打开的标签
+  const blankNote = () => ({ path: "", name: "", modifiedAt: 0, dirty: false, content: "" });
 
   function rememberCursor() {
     if (!S.note.path || !dom.editor) return;
     S.cursor.set(S.note.path, { start: dom.editor.selectionStart, end: dom.editor.selectionEnd, scroll: dom.editor.scrollTop });
+  }
+
+  // 切走标签前把编辑器内容存回标签，后台标签靠它落盘
+  function syncActiveTab() {
+    if (!S.note.path || !dom.editor) return;
+    S.note.content = dom.editor.value;
+    rememberCursor();
   }
 
   function restoreCursor(path) {
@@ -1315,21 +1380,37 @@
     dom.editor.scrollTop = pos.scroll || 0;
   }
 
+  function activateTab(tab, opts) {
+    S.note = tab;
+    dom.editor.value = tab.content || "";
+    S.currentDir = dirname(tab.path);
+    hideBanner(); S.lastError = ""; setSaveState(tab.dirty ? "unsaved" : "saved");
+    setTitleSafe(tab.name);
+    expandAncestors(tab.path);
+    rememberLast(tab.path);
+    renderDocTitle(); renderTree(); renderPreview(); renderLive(); restoreCursor(tab.path); renderStatus(); setPane("editor");
+    if (opts && opts.line) revealLine(opts.line);
+  }
+
+  async function switchTab(tab) {
+    if (!tab || tab === S.note) return;
+    await flushSave();
+    syncActiveTab();
+    activateTab(tab);
+  }
+
   async function openNote(path, opts) {
     if (!path) return;
     if (path === S.note.path) { if (opts && opts.line) revealLine(opts.line); return; }
     await flushSave();
-    rememberCursor();
+    syncActiveTab();
+    const opened = S.tabs.find((tab) => tab.path === path);
+    if (opened) { activateTab(opened, opts); return; }
     try {
       const data = await call("notes/read", { path });
-      S.note = { path: data.path, name: data.name, modifiedAt: data.modifiedAt, dirty: false };
-      dom.editor.value = data.content || "";
-      hideBanner(); S.lastError = ""; setSaveState("saved"); setTitleSafe(data.name);
-      S.currentDir = dirname(data.path);
-      expandAncestors(data.path);
-      rememberLast(data.path);
-      renderDocTitle(); renderTree(); renderPreview(); renderLive(); restoreCursor(data.path); renderStatus(); setPane("editor");
-      if (opts && opts.line) revealLine(opts.line);
+      const tab = { path: data.path, name: data.name, modifiedAt: data.modifiedAt, dirty: false, content: data.content || "" };
+      S.tabs.push(tab);
+      activateTab(tab, opts);
     } catch (e) { if (e && e.code === "NOT_A_NOTE") toast(t("errors").NOT_A_NOTE, "error"); }
   }
 
@@ -1338,7 +1419,8 @@
     try {
       const data = await call("notes/read", { path: S.note.path }, { silent: !!silent });
       S.note.modifiedAt = data.modifiedAt; S.note.name = data.name; S.note.dirty = false;
-      dom.editor.value = data.content || "";
+      S.note.content = data.content || "";
+      dom.editor.value = S.note.content;
       hideBanner(); setSaveState("saved"); renderPreview(); renderLive();
     } catch (e) { if (!silent) reportError(errInfo(e)); }
   }
@@ -1369,6 +1451,7 @@
         const res = await call("notes/write", { path, content, expectedModifiedAt: expected });
         if (S.note.path === path) {
           S.note.modifiedAt = res.modifiedAt;
+          S.note.content = content;
           if (dom.editor.value === content) { S.note.dirty = false; setSaveState("saved"); }
           else { setSaveState("unsaved"); scheduleSave(); }
           setTitleSafe(S.note.name);
@@ -1390,11 +1473,55 @@
     if (S.note.dirty) await saveNote(true);
   }
 
-  function closeNote() {
-    rememberCursor();
+  // 切换连接 / 关闭标签前把所有脏标签落盘（后台标签用切走时缓存的内容）
+  async function flushAllTabs() {
+    clearTimeout(S.saveTimer);
+    S.saveTimer = null;
+    if (S.savingHandle) await S.savingHandle;
+    const active = S.note;
+    if (active && active.dirty) await saveNote(true);
+    for (const tab of S.tabs) {
+      if (tab === active || !tab.dirty || !tab.path) continue;
+      try {
+        const res = await call("notes/write", { path: tab.path, content: tab.content, expectedModifiedAt: tab.modifiedAt });
+        tab.modifiedAt = res.modifiedAt;
+        tab.dirty = false;
+      } catch (e) { /* 保留脏状态，下次再试 */ }
+    }
+    renderTabs();
+  }
+
+  function clearEditor() {
     S.note = blankNote();
     dom.editor.value = ""; dom.preview.textContent = ""; if (dom.wysiwyg) dom.wysiwyg.textContent = ""; S.lastError = "";
-    hideBanner(); setSaveState("saved"); setTitleSafe(null); renderDocTitle(); renderTree();
+    hideBanner(); setSaveState("saved"); setTitleSafe(null); renderDocTitle(); renderTree(); renderStatus();
+  }
+
+  // 移除若干标签；若激活标签被移除则切到相邻标签，没有则清空编辑器
+  function removeTabs(list) {
+    const set = new Set(list);
+    if (!set.size) return;
+    const activeIdx = S.tabs.indexOf(S.note);
+    S.tabs = S.tabs.filter((tab) => !set.has(tab));
+    list.forEach((tab) => S.cursor.delete(tab.path));
+    if (set.has(S.note)) {
+      const next = S.tabs[Math.min(activeIdx, S.tabs.length - 1)];
+      if (next) activateTab(next); else clearEditor();
+    } else renderTabs();
+  }
+
+  function closeNote() { removeTabs([S.note]); }
+
+  async function closeTab(tab) {
+    if (!tab) return;
+    await flushAllTabs();
+    removeTabs([tab]);
+  }
+
+  function closeAllTabs() {
+    S.tabs = [];
+    S.cursor.clear();
+    clearEditor();
   }
 
   function setTitleSafe(title) {
@@ -1476,11 +1603,19 @@
   async function actionRename(node) {
     const next = await askText(t("renameTitle"), t("renameLabel"), node.name);
     if (!next || next === node.name) return;
+    await flushAllTabs();
     try {
       const res = await call("notes/rename", { path: node.path, newName: next });
-      const wasOpen = S.note.path === node.path;
+      const tab = S.tabs.find((tb) => tb.path === node.path);
       await refreshTree();
-      if (wasOpen) { S.note = blankNote(); await openNote(res.path); }
+      if (!tab) return;
+      const oldPath = tab.path;
+      tab.path = res.path; tab.name = res.name || next;
+      const cursor = S.cursor.get(oldPath);
+      if (cursor) { S.cursor.delete(oldPath); S.cursor.set(res.path, cursor); }
+      if (tab === S.note) {
+        setTitleSafe(tab.name); rememberLast(tab.path); renderDocTitle(); renderStatus();
+      } else renderTabs();
     } catch (e) { /* 已提示 */ }
   }
 
@@ -1492,7 +1627,8 @@
     if (!r) return;
     try {
       const res = await call("notes/delete", { path: node.path, permanent: !!r.checked });
-      if (S.note.path === node.path || S.note.path.indexOf(node.path + "/") === 0) closeNote();
+      const affected = S.tabs.filter((tab) => tab.path === node.path || tab.path.indexOf(node.path + "/") === 0);
+      removeTabs(affected);
       await refreshTree();
       if (res.trashedTo) toast(".trash → " + res.trashedTo, "ok");
     } catch (e) { /* 已提示 */ }
@@ -2179,7 +2315,7 @@
     if (S.booted && conn === S.connectionId) return;
     S.booted = true;
     // 切连接前先落盘，用旧 connectionId 写回原笔记库
-    if (S.note.path) { await flushSave(); closeNote(); }
+    if (S.tabs.length) { await flushAllTabs(); closeAllTabs(); }
     S.connectionId = conn; S.currentDir = ""; S.hits = null; S.tree = []; S.collapsed = new Set();
     if (dom.search) dom.search.value = "";
     closeSearchModal();
@@ -2204,7 +2340,7 @@
   /* ── 事件 ── */
   function cacheDom() {
     const ids = ("shell boot nocontext noc-title noc-body noc-hint editor wysiwyg preview editor-body placeholder " +
-      "ph-title ph-body tree tree-count vault-name vault-stats doc-title status-path " +
+      "ph-title ph-body tree tree-count vault-name vault-stats doc-title doc-tabs status-path " +
       "status-words status-save status-msg search search-modal search-modal-input search-modal-results banner banner-text banner-primary banner-secondary toasts " +
       "modal-root menu-root drop-overlay file-input zip-input btn-export auto-save").split(" ");
     ids.forEach((id) => { dom[id.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = $(id); });
@@ -2218,7 +2354,7 @@
 
   function onEditorKeydown(e) {
     const meta = e.metaKey || e.ctrlKey, key = String(e.key || "");
-    if (meta && !e.shiftKey && (key === "s" || key === "S")) { e.preventDefault(); flushSave(); return; }
+    if (meta && !e.shiftKey && (key === "s" || key === "S")) { e.preventDefault(); flushAllTabs(); return; }
     if (meta && !e.shiftKey && (key === "b" || key === "B")) { e.preventDefault(); TOOLBAR.bold(); return; }
     if (meta && !e.shiftKey && (key === "i" || key === "I")) { e.preventDefault(); TOOLBAR.italic(); return; }
     if (key !== "Tab") return;

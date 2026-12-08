@@ -67,10 +67,8 @@
     <section class="pane pane-main">
       <div class="doc-head">
         <button id="btn-back-tree" class="icon-btn only-narrow" type="button" data-i18n-title="backToTree">‹</button>
-        <span id="doc-title" class="doc-title"></span>
-        <div class="doc-actions">
-          <button id="btn-export" class="btn btn-small" type="button" data-i18n="exportNote"></button>
-        </div>
+        <div id="doc-tabs" class="doc-tabs" role="tablist" aria-label="notes"></div>
+        <span id="doc-title" class="doc-title sr-only" aria-live="polite"></span>
       </div>
 
       <div id="md-toolbar" class="md-toolbar">
@@ -89,6 +87,8 @@
         <button class="tb" type="button" data-md="quote" data-i18n-title="tbQuote"></button>
         <button class="tb" type="button" data-md="hr" data-i18n-title="tbHr"></button>
         <button class="tb" type="button" data-md="image" data-i18n-title="tbImage"></button>
+        <span class="tb-sep"></span>
+        <button id="btn-export" class="tb tb-export" type="button" data-i18n-title="exportNote"></button>
       </div>
 
       <div id="editor-body" class="editor-body" data-view="split">
