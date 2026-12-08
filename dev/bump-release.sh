@@ -135,7 +135,11 @@ fi
 
 # ---------------------------------------------------------------- 冒烟
 if [[ $DO_TEST -eq 1 && -f dev/smoke.py ]]; then
-  BIN_PATH="$(ls bin/* 2>/dev/null | head -1 || true)"
+  # 用 glob 而不是 `ls | head`：文件名里带空格/特殊字符时 ls 会切错（shellcheck SC2012）
+  shopt -s nullglob
+  bin_candidates=(bin/*)
+  shopt -u nullglob
+  BIN_PATH="${bin_candidates[0]:-}"
   if [[ -n "${BIN_PATH:-}" ]]; then
     echo "==> 协议冒烟"
     python3 dev/smoke.py --binary "$BIN_PATH" | tail -3

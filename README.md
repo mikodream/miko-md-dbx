@@ -31,6 +31,7 @@ dbx-plugin package . --target darwin-arm64     # 生成 dist/miko.md.notes-<版�
 | 能力 | 说明 |
 | --- | --- |
 | 目录树 | 真实目录结构，树形展开即是导航（没有二级列表）；文件夹可折叠，打开笔记会自动展开到它 |
+| 目录树上方的图标条 | 新建笔记、新建文件夹、刷新，以及「更多」菜单（导入 .md / 导入文件夹 / 备份 / 恢复 / 在文件浏览器中打开）——鼠标悬停给文字提示，不占顶栏宽度 |
 | 拖拽整理 | 抓任意笔记/文件夹拖动：落在文件夹中部＝移进它里面，落在行的上/下缘＝移到同级（父目录），落在树空白处＝移回根目录。拖动时目标文件夹有背景色，主色横条指示落点——同级占满整行，进文件夹则缩进一档 |
 | 编辑 + 实时预览 | 编辑 / 分屏 / 预览三态；`Cmd/Ctrl+S` 保存，800ms 防抖自动保存可关 |
 | Markdown | 标题、粗斜/删除线、行内代码、围栏代码块、引用、有序/无序/任务列表、表格、链接、图片 |
@@ -130,6 +131,10 @@ node dev/ui-test-lastnote.mjs   # 5 项：回到上次打开的笔记
 python3 "${DBX_SKILL:-$HOME/.agents/skills/dbx-plugin-dev}/scripts/check_manifest.py" . 2>/dev/null || \
   echo "跳过 manifest 校验（未找到 check_manifest.py）"
 
+# 提交前自查（与 CI 同一份脚本）：语法 + 清单一致性 + 商店元数据
+node dev/ci/check-syntax.mjs
+node dev/ci/check-store-metadata.mjs
+
 # 本地开发宿主（浏览器里看真 UI，连真后端）
 dbx-plugin dev --path . --port 5190
 
@@ -165,14 +170,66 @@ dbx-plugin package . --target darwin-arm64
 - **写入原子化**：临时文件 + `rename` 覆盖，保留原权限位；带 `expectedModifiedAt` 时检测外部改动并报 `CONFLICT`。
 - **备份不写进库**：zip 落在插件数据目录，分块读给宿主保存，避免把大文件塞进单条 8 MiB 消息。
 
-## 自动发布（GitHub Actions）
+## 持续集成与发版（GitHub Actions）
 
-`.github/workflows/release.yml` 在 **main 每次更新**时自动走完官方流程的第一步：
+两件事分开，别混在一起：
 
-1. 读 `manifest.json` 的版本；若该版本已发过（tag 已存在），自动 patch +1 并提交
-   `chore(release): vX [skip ci]`（同时改 `backend/main.go` 的 `pluginVersion`，两处必须一致）；
-2. 打 tag `v<version>`；
-3. 按平台矩阵构建**未签名**候选包（target 必须等于构建主机，所以一平台一台 runner）：
+| 触发 | 工作流 | 做什么 | 产出 |
+| --- | --- | --- | --- |
+| push `main` / PR | `ci.yml` | 代码检查 + 编译检查 | 无制品 |
+| 推 tag `v*` / 手动 dispatch | `release.yml` | 集成测试 → 安全扫描 → 正式制品构建 → 变更记录 → 发布包 | GitHub Release |
+
+**为什么发版不挂在 main 推送**：如果每次提交都自动递增版本号并发布，「发过什么、对应哪段代码」就没法追溯，版本号也成了机器随机数。现在版本号由人在 `manifest.json` 里定，打完 tag 才发；发版节奏是显式动作。
+
+### 代码检查（`ci.yml`）
+
+| 检查 | 命令 | 拦什么 |
+| --- | --- | --- |
+| Go 格式 | `gofmt -l backend` | 未格式化的提交 |
+| Go 静态分析 | `go vet ./...` | 可疑代码 |
+| JS/JSON 语法 | `node dev/ci/check-syntax.mjs` | 语法错、JSON 写坏 |
+| 清单一致性 | 同上 | `manifest.json` 与 `backend/main.go` 的 `pluginVersion` 不一致（会导致握手 `IDENTITY_MISMATCH`）、UI 入口引用的 css/js 不存在、图标路径失联 |
+| 商店元数据 | `node dev/ci/check-store-metadata.mjs` | `.dbx-store.json` 字段不合规 |
+| Shell | `shellcheck -x dev/*.sh` | 脚本缺陷（全量级别，info 也算失败） |
+| Workflow | `actionlint` | Actions 语法与 shellcheck 内联检查 |
+
+编译检查覆盖 5 个发布平台（`linux-amd64`、`linux-arm64`、`darwin-amd64`、`darwin-arm64`、`windows-amd64`）交叉编译，另加一台 `windows-2022` 原生构建——交叉编译覆盖不到 Windows 的 syscall 差异。
+
+`release.yml` 通过 `workflow_call` 复用同一个 `ci.yml`，所以「发版前的检查」和「日常检查」永远是同一份，不会漂移。
+
+### 发版流程
+
+推 tag 发版（推荐）：
+
+```bash
+./dev/bump-release.sh --minor          # 改 manifest.json + backend/main.go 的 pluginVersion
+git commit -am "chore(release): v0.2.0" && git push
+git tag v0.2.0 && git push origin v0.2.0
+```
+
+或者手动触发放手一版（Actions → Release → Run workflow，`version` 留空则用 `manifest.json` 当前版本；填了且与当前不同，会先跑 `bump-release.sh --version-only` 同步两处版本号并提交、打 tag）。
+
+手动触发的几条硬规则：
+
+- 只能从 `main` 发起（分支上 dispatch 会把 tag 打在未合并提交上，直接拒）；
+- 目标 tag 已存在时，只有它正好指向当前提交才复用（失败重跑），指向别处就报错，绝不覆盖已发布版本；
+- 已发布的 Release 不会被重传：重复流水线只补缺失资产，已存在的一律跳过，避免留下新旧混合的资产集。
+
+发布包可复现：打包用 tag 的提交时间作 `SOURCE_DATE_EPOCH`，同一 tag 重跑得到字节一致的 zip，`<...>.zip.sha256` 因此能当供应链证据用。
+
+```bash
+# 本地复现同一个发布包（与 CI 用同一个时间基准）
+SOURCE_DATE_EPOCH=$(git log -1 --format=%ct v0.1.4) \
+  node dev/ci/make-release-package.mjs dist --version 0.1.4 --out dist
+```
+
+流水线闸门，任一失败即整次不发版：
+
+1. **prepare** — tag 必须等于 `v<manifest.version>`；构建矩阵必须与 `EXPECTED_TARGETS` 精确一致（少一个平台就发不出去，避免「悄悄少了 darwin-x64」）；
+2. **checks** — 复用 `ci.yml`；
+3. **integration-tests** — `dev/smoke.py`（82 项协议断言）+ 三个 jsdom UI 测试（74 + 5 + 5 项）；
+4. **security-scan** — `govulncheck`（只拦"实际会被调用"的漏洞，且跟随 build 用的同一 Go 工具链，评估的就是真正要发出去的那个二进制）、`gitleaks`（全历史扫密钥）、`npm audit`（仅测试工具链、不进包，critical 才阻断，high 只告警；registry 故障会单独报成网络问题而不是漏洞）；
+5. **build** — 5 平台矩阵，`dbx-plugin package` 出**未签名**候选包（target 必须等于构建主机，所以一平台一台 runner）：
 
    | runner | target |
    | --- | --- |
@@ -182,21 +239,68 @@ dbx-plugin package . --target darwin-arm64
    | `ubuntu-24.04-arm` | `linux-arm64` |
    | `windows-2022` | `windows-x64` |
 
-4. 汇总并发布 GitHub Release，资产包含：
-   - 每个平台的 `<id>-<version>-<target>.dbxp`
-   - 每个包对应的 `<id>-<version>-<target>.artifact.json`
-   - `release-candidates.json`（`{ plugin: {id,name,description,publisher,version,permissions}, artifacts: [{target,url,sha256,size}] }`，`dbx-store` 的 `sync-release-candidate.mjs` 直接读这个结构）
-   - Release Notes（含平台表、SHA-256 校验清单、本次提交列表）与源码 tag
+6. **package** — 汇总候选包 → 平台齐全校验 → 逐个审计 → 变更记录 → Release Notes → 发布包 → 上传发布 → 发布后自检。
 
-发布 job 对 GitHub releases API 的 5xx 做了指数退避重试，并在「同名资产已存在」时先删后传。万一整步仍失败（API 大面积 5xx），可以拿这次 run 的构建产物手动补发，产物与候选包格式完全一致：
+### 制品审计（每个包都重新当外部输入验一遍）
+
+打包成功不等于装得上。`dev/ci/check-package-contents.mjs` 打开 `.dbxp` 核对：
+
+- 包内 `manifest.json` 的 `id`/`version`/`publisher`、可执行入口必须落在 `bin/<target>/` 且确实存在；
+- UI 入口引用的每个 css/js 都在包里（否则装上就是白屏）；
+- 包内 `checksums.json` 逐文件核对 SHA-256，且**包里每个文件都必须进清单**（防止偷偷塞东西）；
+- 兄弟 `.artifact.json` 的 `size`/`sha256` 与包字节一致（不一致商店同步会拒收）；
+- `source.dirty=true` 一律拒绝——正式制品必须从干净工作树构建；
+- 拦掉 `dev/`、`node_modules/`、`.git/`、source map、`.env`、`dist/`、日志临时文件、路径穿越条目。
+
+本地对已构建的包跑同一套：
+
+```bash
+node dev/ci/check-package-contents.mjs dist/miko.md.notes-0.1.4-windows-x64.dbxp \
+  --expect-version 0.1.4 --expect-target windows-x64
+```
+
+### 版本变更记录
+
+`dev/ci/changelog.mjs` 把 Conventional Commits 归组（新功能/修复/性能/重构/文档/测试/构建/持续集成/样式/回滚/杂项），`type!:` 与 footer 里顶格的 `BREAKING CHANGE:` 抽成置顶的「不兼容变更」（只在 footer 判定，`docs: explain BREAKING CHANGE: syntax` 这种"提到"它的提交不会被误升级），`Revert "..."` 归入「回滚」，跳过合并提交、`chore(release)` 版本号提交与 `[skip ci]`；不合规的提交落到「杂项」而不是消失。
+
+```bash
+node dev/ci/changelog.mjs --to HEAD                    # 上一个 tag → HEAD
+node dev/ci/changelog.mjs --to v0.1.4 --version 0.1.4  # 指定版本
+node dev/ci/changelog.mjs --to HEAD --format json      # 给脚本用
+```
+
+### Release 资产
+
+每次发布包含：
+
+- 每个平台 `<id>-<version>-<target>.dbxp` + 同名 `.artifact.json`；
+- `release-candidates.json`（`{ plugin: {id,name,description,publisher,version,permissions}, artifacts: [{target,url,sha256,size}] }`，`dbx-store` 的 `sync-release-candidate.mjs` 直接读这个结构）；
+- `CHANGELOG.md`（本次变更记录）、`release-notes.md`（Release 正文）；
+- `SHA256SUMS`（`sha256sum -c` 可直接用，覆盖除自身外的全部资产）；
+- `<id>-<version>-release.zip`（完整发布包：以上全部 + `RELEASE.json` 清单）与其 `<...>.zip.sha256` 校验文件（压缩包没法把自己的哈希写进自己体内，所以单独一个 sidecar）。
+
+发布 job 对 GitHub releases API 的 5xx 做了指数退避重试，并在「同名资产已存在」时先删后传；发布后还会回查资产数量（`.dbxp` ≥ 1、`.artifact.json` 数量与包数相等、`release-candidates.json`/`SHA256SUMS`/`CHANGELOG.md`/发布包各一份），不齐就报红。万一整步仍失败（API 大面积 5xx），可以拿这次 run 的构建产物手动补发，产物格式完全一致：
 
 ```bash
 RUN=<run id>
-gh run download "$RUN" --pattern 'dbx-plugin-*' --dir /tmp/rel   # 各平台产物
-node dev/ci/make-release-candidates.mjs /tmp/rel                 # 生成 release-candidates.json
-gh release create v<version> --draft --notes-file notes.md /tmp/rel/*
+gh run download "$RUN" --pattern 'dbx-plugin-*' --dir /tmp/rel
+node dev/ci/make-release-candidates.mjs /tmp/rel
+node dev/ci/changelog.mjs --to v<version> --version <version> --out /tmp/rel/CHANGELOG.md
+node dev/ci/release-notes.mjs --candidates /tmp/rel/release-candidates.json \
+  --changelog /tmp/rel/CHANGELOG.md --version <version> --out /tmp/rel/release-notes.md
+node dev/ci/make-release-package.mjs /tmp/rel --version <version> --out /tmp/out
+gh release create v<version> --draft --notes-file /tmp/rel/release-notes.md /tmp/rel/* /tmp/out/*.zip
 gh release edit v<version> --draft=false
 ```
+
+本地也能跑同一套汇总与打包，用来验证产物：
+
+```bash
+node dev/ci/make-release-candidates.mjs dist    # 目录里放 *.dbxp 与 *.artifact.json
+node dev/ci/make-release-package.mjs dist --version 0.1.4 --out dist
+```
+
+候选包汇总会按官方规则校验：target 唯一、SHA-256/大小与包字节一致、包内没有 `signature.json`（必须未签名）、各平台 manifest 身份完全一致、元数据里不许有 `signingKeyId`。
 
 商店展示信息写在仓库根的 `.dbx-store.json`（由 `dbx-store` 的同步任务在对应 tag 下抓取）：
 
@@ -218,15 +322,7 @@ node dev/ci/check-store-metadata.mjs
 
 许可证：[Apache-2.0](LICENSE)。
 
-本地也能跑同一套汇总，用来验证产物：
-
-```bash
-node dev/ci/make-release-candidates.mjs dist   # 目录里放 *.dbxp 与 *.artifact.json
-```
-
-脚本会按官方规则校验：target 唯一、SHA-256/大小与包字节一致、包内没有 `signature.json`（必须未签名）、各平台 manifest 身份完全一致、元数据里不许有 `signingKeyId`。
-
-手动补发一次：Actions → Release → Run workflow，可填 `version` 指定版本号。商店侧只需把本仓库登记到 `dbx-store/automation/plugin-sources.json`（`autoUpdate: true`），它会自行拉 `release-candidates.json` 建候选 PR。
+商店侧只需把本仓库登记到 `dbx-store/automation/plugin-sources.json`（`autoUpdate: true`），它会自行拉 `release-candidates.json` 建候选 PR。
 
 ## 发布到官方商店
 
