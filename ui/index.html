@@ -25,10 +25,17 @@
       </span>
     </div>
     <div class="tools">
-      <div class="seg" role="group" aria-label="view">
-        <button class="seg-btn" type="button" data-view="edit" data-i18n="viewEdit"></button>
-        <button class="seg-btn" type="button" data-view="split" data-i18n="viewSplit"></button>
-        <button class="seg-btn" type="button" data-view="preview" data-i18n="viewPreview"></button>
+      <div class="view-switch" role="group" aria-label="view">
+        <input type="radio" id="view-mode-edit" name="view-mode" value="edit" checked>
+        <label for="view-mode-edit" data-i18n="viewEdit"></label>
+
+        <input type="radio" id="view-mode-split" name="view-mode" value="split">
+        <label for="view-mode-split" data-i18n="viewSplit"></label>
+
+        <input type="radio" id="view-mode-preview" name="view-mode" value="preview">
+        <label for="view-mode-preview" data-i18n="viewPreview"></label>
+
+        <div class="liquid-slider" aria-hidden="true"></div>
       </div>
     </div>
   </header>
@@ -67,21 +74,21 @@
       </div>
 
       <div id="md-toolbar" class="md-toolbar">
-        <button class="tb" type="button" data-md="h1" title="H1">H1</button>
-        <button class="tb" type="button" data-md="h2" title="H2">H2</button>
-        <button class="tb" type="button" data-md="p" data-i18n="tbPara"></button>
+        <button class="tb" type="button" data-md="h1" data-i18n-title="tbH1"></button>
+        <button class="tb" type="button" data-md="h2" data-i18n-title="tbH2"></button>
+        <button class="tb" type="button" data-md="p" data-i18n-title="tbPara"></button>
         <span class="tb-sep"></span>
-        <button class="tb" type="button" data-md="bold" data-i18n="tbBold"></button>
-        <button class="tb" type="button" data-md="italic" data-i18n="tbItalic"></button>
-        <button class="tb" type="button" data-md="code" data-i18n="tbCode"></button>
-        <button class="tb" type="button" data-md="codeblock" data-i18n="tbCodeBlock"></button>
-        <button class="tb" type="button" data-md="link" data-i18n="tbLink"></button>
+        <button class="tb" type="button" data-md="bold" data-i18n-title="tbBold"></button>
+        <button class="tb" type="button" data-md="italic" data-i18n-title="tbItalic"></button>
+        <button class="tb" type="button" data-md="code" data-i18n-title="tbCode"></button>
+        <button class="tb" type="button" data-md="codeblock" data-i18n-title="tbCodeBlock"></button>
+        <button class="tb" type="button" data-md="link" data-i18n-title="tbLink"></button>
         <span class="tb-sep"></span>
-        <button class="tb" type="button" data-md="ul" data-i18n="tbUl"></button>
-        <button class="tb" type="button" data-md="task" data-i18n="tbTask"></button>
-        <button class="tb" type="button" data-md="quote" data-i18n="tbQuote"></button>
-        <button class="tb" type="button" data-md="hr" data-i18n="tbHr"></button>
-        <button class="tb" type="button" data-md="image" data-i18n="tbImage"></button>
+        <button class="tb" type="button" data-md="ul" data-i18n-title="tbUl"></button>
+        <button class="tb" type="button" data-md="task" data-i18n-title="tbTask"></button>
+        <button class="tb" type="button" data-md="quote" data-i18n-title="tbQuote"></button>
+        <button class="tb" type="button" data-md="hr" data-i18n-title="tbHr"></button>
+        <button class="tb" type="button" data-md="image" data-i18n-title="tbImage"></button>
       </div>
 
       <div id="editor-body" class="editor-body" data-view="split">

@@ -126,14 +126,59 @@ body { overflow: hidden; }
 }
 .icon-btn:hover { background: var(--md-hover); }
 
-.seg { display: inline-flex; border: 1px solid var(--md-border); border-radius: var(--md-radius-sm); overflow: hidden; }
-.seg-btn {
-  height: 26px; padding: 0 9px; border: 0; border-left: 1px solid var(--md-border);
-  background: var(--md-bg); color: var(--md-muted-fg);
-  font-family: var(--md-sans); font-size: 11px; cursor: pointer;
+/* 视图切换：滑块跟随当前标签，参照 liquid 分段控件 */
+.view-switch {
+  --gap: 3px;
+  --radius: 9px;
+  --speed: 0.5s;
+  --ease: cubic-bezier(0.22, 0.9, 0.25, 1);
+  position: relative;
+  display: inline-grid;
+  grid-auto-flow: column;
+  padding: var(--gap);
+  border: 1px solid var(--md-border);
+  border-radius: var(--radius);
+  background: var(--md-muted);
+  overflow: hidden;
 }
-.seg-btn:first-child { border-left: 0; }
-.seg-btn.is-active { background: var(--md-primary); color: var(--md-primary-fg); }
+.view-switch input[type="radio"] {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.view-switch label {
+  position: relative; z-index: 2;
+  padding: 5px 10px;
+  font-size: 11px; font-weight: 500; letter-spacing: 0.2px;
+  color: var(--md-muted-fg);
+  cursor: pointer; white-space: nowrap;
+  transition: color 0.3s ease, transform 0.2s ease;
+}
+.view-switch label:active { transform: scale(0.97); }
+.view-switch input:checked + label { color: var(--md-fg); }
+.view-switch input:focus-visible + label {
+  outline: 2px solid var(--md-primary);
+  outline-offset: -2px;
+  border-radius: calc(var(--radius) - 2px);
+}
+.view-switch .liquid-slider {
+  position: absolute;
+  top: var(--gap); bottom: var(--gap);
+  left: var(--slider-left, var(--gap));
+  width: var(--slider-width, calc((100% - var(--gap) * 2) / 3));
+  z-index: 1;
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--md-bg);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  transition:
+    left var(--speed) var(--ease),
+    width var(--speed) var(--ease),
+    background 0.3s ease;
+}
+[data-dbx-theme="dark"] .view-switch .liquid-slider {
+  background: var(--md-surface);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.06), inset 0 -1px 2px rgba(0, 0, 0, 0.5);
+}
 
 /* ── 提示条 ───────────────────────────────────────────── */
 .banner {
@@ -288,12 +333,15 @@ body.is-tree-dragging .tree-row { cursor: grabbing; }
   background: var(--md-surface);
 }
 .tb {
-  height: 24px; min-width: 26px; padding: 0 7px;
+  height: 26px; min-width: 26px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
   border: 1px solid transparent; border-radius: var(--md-radius-sm);
   background: transparent; color: var(--md-fg);
-  font-family: var(--md-sans); font-size: 11px; cursor: pointer;
+  cursor: pointer;
 }
 .tb:hover { background: var(--md-hover); border-color: var(--md-border); }
+.tb:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -1px; }
+.tb-ico { width: 16px; height: 16px; }
 .tb-sep { width: 1px; height: 14px; background: var(--md-border); margin: 0 4px; }
 
 .editor-body { flex: 1 1 auto; display: grid; min-height: 0; grid-template-columns: 1fr 1fr; }

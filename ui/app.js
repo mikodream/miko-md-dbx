@@ -14,8 +14,8 @@
       movedTo: "已移动到 {dir}", moveSelf: "不能移动到它自己或它的子目录", moveSameDir: "已经在这个目录里了", noResults: "没有匹配的内容",
       statusSaved: "已保存", statusUnsaved: "未保存", statusSaving: "保存中…", statusFailed: "保存失败", autoSave: "自动保存", words: "字",
       backToList: "返回列表", back: "返回", copy: "复制", copied: "已复制到剪贴板", cancel: "取消", ok: "确定",
-      tbPara: "正文", tbBold: "粗", tbItalic: "斜", tbCode: "代码", tbCodeBlock: "代码块", tbLink: "链接", tbUl: "列表", tbTask: "任务",
-      tbQuote: "引用", tbHr: "分隔线", tbImage: "图片", dropHint: "松开导入：图片插入到光标处，Markdown 导入笔记库，文件夹保留目录结构",
+      tbPara: "正文", tbBold: "粗体", tbItalic: "斜体", tbCode: "行内代码", tbCodeBlock: "代码块", tbLink: "链接", tbUl: "无序列表", tbTask: "任务列表",
+      tbQuote: "引用", tbHr: "分隔线", tbImage: "图片", tbH1: "一级标题", tbH2: "二级标题", dropHint: "松开导入：图片插入到光标处，Markdown 导入笔记库，文件夹保留目录结构",
       noContextTitle: "请从连接列表打开 MIKO.MD 笔记库", noContextHint: "connectionId: （未提供）\nworkbench: miko.md.notes.workbench",
       noContextBody: "这个工作台需要插件连接上下文才能读写笔记。在 DBX 的连接列表里选择一条 MIKO.MD 笔记连接，再打开它的工作台。",
       emptyTitle: "笔记库是空的", emptyBody: "新建第一篇笔记，或者把已有的 .md 文件拖进来。", generateFirst: "新建第一篇笔记",
@@ -46,8 +46,8 @@
       movedTo: "Moved to {dir}", moveSelf: "Cannot move a folder into itself", moveSameDir: "Already in this folder", noResults: "No matches",
       statusSaved: "Saved", statusUnsaved: "Unsaved", statusSaving: "Saving…", statusFailed: "Save failed", autoSave: "Auto save", words: "words",
       backToList: "Back to list", back: "Back", copy: "Copy", copied: "Copied to clipboard", cancel: "Cancel", ok: "OK",
-      tbPara: "Text", tbBold: "B", tbItalic: "I", tbCode: "Code", tbCodeBlock: "Block", tbLink: "Link", tbUl: "List", tbTask: "Task",
-      tbQuote: "Quote", tbHr: "Rule", tbImage: "Image", dropHint: "Drop to import: images go to the caret, Markdown into the vault, folders keep their structure",
+      tbPara: "Text", tbBold: "Bold", tbItalic: "Italic", tbCode: "Inline code", tbCodeBlock: "Code block", tbLink: "Link", tbUl: "Bullet list", tbTask: "Task list",
+      tbQuote: "Quote", tbHr: "Divider", tbImage: "Image", tbH1: "Heading 1", tbH2: "Heading 2", dropHint: "Drop to import: images go to the caret, Markdown into the vault, folders keep their structure",
       noContextTitle: "Open a MIKO.MD vault from the connection list", noContextHint: "connectionId: (missing)\nworkbench: miko.md.notes.workbench",
       noContextBody: "This workbench needs a plugin connection to read and write notes. Pick a MIKO.MD connection in DBX, then open its workbench.",
       emptyTitle: "The vault is empty", emptyBody: "Write the first note, or drop your existing .md files here.", generateFirst: "Create the first note",
@@ -337,6 +337,7 @@
       if (!n.textContent.trim()) n.setAttribute("aria-label", label);
     });
     renderTreeTools();
+    renderMdToolbar();
     dom.nocTitle.textContent = t("noContextTitle");
     dom.nocBody.textContent = t("noContextBody");
     dom.nocHint.textContent = t("noContextHint");
@@ -355,8 +356,20 @@
   }
 
   function renderViewButtons() {
-    dom.viewButtons.forEach((b) => b.classList.toggle("is-active", b.dataset.view === S.viewMode));
+    dom.viewButtons.forEach((b) => { b.checked = b.value === S.viewMode; });
     dom.editorBody.dataset.view = S.viewMode;
+    positionViewSlider();
+  }
+
+  // 三个标签宽度可能因中英文不同而不等，滑块位置按当前标签实测
+  function positionViewSlider() {
+    const group = dom.viewSwitch;
+    if (!group) return;
+    const active = dom.viewButtons.find((b) => b.checked);
+    const label = active && group.querySelector('label[for="' + active.id + '"]');
+    if (!label) return;
+    group.style.setProperty("--slider-left", label.offsetLeft + "px");
+    group.style.setProperty("--slider-width", label.offsetWidth + "px");
   }
 
   function renderDocTitle() {
@@ -472,6 +485,62 @@
       paths: ["M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"],
       polys: ["15 3 21 3 21 9"],
       lines: [[10.5, 13.5, 21, 3]]
+    },
+
+    /* ── Markdown 工具栏：24 栅格线描，与目录工具同风格 ── */
+    // 一级标题：H + 1
+    h1: {
+      paths: ["M4 6v12", "M12 6v12", "M4 12h8", "M17 10l2-1.5V18"]
+    },
+    // 二级标题：H + 2
+    h2: {
+      paths: ["M4 6v12", "M12 6v12", "M4 12h8", "M21 18h-4c0-2.2 4-2.4 4-5 0-1.6-1.6-2.6-4-1.4"]
+    },
+    // 正文：三行文字
+    p: { lines: [[4, 7, 20, 7], [4, 12, 20, 12], [4, 17, 14, 17]] },
+    // 粗体：两层 B
+    bold: {
+      paths: ["M7 5h6.2a3.5 3.5 0 0 1 0 7H7z", "M7 12h7a3.5 3.5 0 0 1 0 7H7z"]
+    },
+    // 斜体：倾斜的 I
+    italic: { lines: [[19, 4, 14, 4], [10, 20, 5, 20], [15, 4, 9, 20]] },
+    // 行内代码：尖括号
+    code: { polys: ["16 18 22 12 16 6", "8 6 2 12 8 18"] },
+    // 代码块：方框 + 尖括号
+    codeblock: {
+      paths: ["M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5z"],
+      polys: ["10 9.5 8 12 10 14.5", "14 9.5 16 12 14 14.5"]
+    },
+    // 链接：锁链
+    link: {
+      paths: ["M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71",
+        "M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"]
+    },
+    // 无序列表：圆点 + 文字
+    ul: {
+      dots: [[6, 7, 1.4], [6, 12, 1.4], [6, 17, 1.4]],
+      lines: [[10.5, 7, 20, 7], [10.5, 12, 20, 12], [10.5, 17, 20, 17]]
+    },
+    // 任务列表：方框 + 对勾
+    task: {
+      paths: ["M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11.5"],
+      polys: ["9 11.5 12 14.5 21.5 5"]
+    },
+    // 引用：竖线 + 文字
+    quote: {
+      paths: ["M5 4v16"],
+      lines: [[9, 8, 20, 8], [9, 12, 20, 12], [9, 16, 17, 16]]
+    },
+    // 分隔线：一条横线 + 两端点
+    hr: {
+      lines: [[4, 12, 20, 12]],
+      dots: [[4, 12, 1.2], [20, 12, 1.2]]
+    },
+    // 图片：相框 + 山 + 太阳
+    image: {
+      paths: ["M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z",
+        "M9 9.5a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0"],
+      polys: ["6 18 11 13 15 17 17.5 14.5 21 18"]
     }
   };
 
@@ -521,6 +590,19 @@
       if (!btn) return;
       btn.textContent = "";
       const svg = svgIcon(pair[1], "tree-act-ico");
+      if (svg) btn.appendChild(svg);
+    });
+  }
+
+  // 编辑器工具栏：按钮只显示图标，文字进 title / aria-label
+  const MD_ACTS = ["h1", "h2", "p", "bold", "italic", "code", "codeblock", "link", "ul", "task", "quote", "hr", "image"];
+
+  function renderMdToolbar() {
+    MD_ACTS.forEach((action) => {
+      const btn = document.querySelector('#md-toolbar [data-md="' + action + '"]');
+      if (!btn) return;
+      btn.textContent = "";
+      const svg = svgIcon(action, "tb-ico");
       if (svg) btn.appendChild(svg);
     });
   }
@@ -2130,7 +2212,8 @@
     dom.btnNewNote = $("btn-new-note"); dom.btnNewFolder = $("btn-new-folder");
     dom.btnMore = $("btn-more");
     dom.btnBackTree = $("btn-back-tree"); dom.btnMenuTree = $("btn-menu-tree");
-    dom.viewButtons = Array.from(document.querySelectorAll(".seg-btn"));
+    dom.viewSwitch = document.querySelector(".view-switch");
+    dom.viewButtons = Array.from(document.querySelectorAll(".view-switch input[type=radio]"));
   }
 
   function onEditorKeydown(e) {
@@ -2171,7 +2254,8 @@
     document.getElementById("md-toolbar").addEventListener("mousedown", (e) => {
       if (S.viewMode === "edit" && e.target.closest("[data-md]")) { saveLiveRange(); e.preventDefault(); }
     });
-    dom.viewButtons.forEach((b) => b.addEventListener("click", () => setViewMode(b.dataset.view)));
+    dom.viewButtons.forEach((b) => b.addEventListener("change", () => setViewMode(b.value)));
+    window.addEventListener("resize", positionViewSlider);
     dom.search.addEventListener("input", onSearchInput);
     dom.searchModalInput.addEventListener("input", onSearchModalInput);
     dom.searchModalInput.addEventListener("keydown", onSearchModalKeydown);

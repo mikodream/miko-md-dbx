@@ -246,13 +246,22 @@ try {
   $("#editor").dispatchEvent(new win.KeyboardEvent("keydown", { key: "z", metaKey: true, bubbles: true }));
 
   // 视图模式 → storage
-  const previewBtn = all(".seg-btn").find((b) => b.dataset.view === "preview");
-  previewBtn.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  const previewRadio = all(".view-switch input").find((b) => b.value === "preview");
+  previewRadio.checked = true;
+  previewRadio.dispatchEvent(new win.Event("change", { bubbles: true }));
   await waitFor(() => $("#editor-body").dataset.view === "preview", "切到预览");
   ok("视图模式切换", $("#editor-body").dataset.view === "preview");
   await sleep(80);
   ok("视图模式写入 storage", [...storage.keys()].some((k) => k.includes("view")), [...storage.keys()].join(","));
-  all(".seg-btn").find((b) => b.dataset.view === "split").dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  ok("视图切换是液态分段控件", all(".view-switch input").length === 3 && !!$(".view-switch .liquid-slider"));
+  const tbButtons = all("#md-toolbar .tb");
+  ok("编辑器工具栏显示图标", tbButtons.length > 0 && tbButtons.every((b) => !!b.querySelector("svg.tb-ico")),
+    tbButtons.map((b) => b.dataset.md + ":" + b.querySelectorAll("svg").length).join(","));
+  ok("编辑器工具栏无可见文字", tbButtons.every((b) => !b.textContent.trim()),
+    tbButtons.map((b) => b.dataset.md + "=" + JSON.stringify(b.textContent)).join(","));
+  const splitRadio = all(".view-switch input").find((b) => b.value === "split");
+  splitRadio.checked = true;
+  splitRadio.dispatchEvent(new win.Event("change", { bubbles: true }));
 
   // 搜索
   $("#search").value = "管道";
