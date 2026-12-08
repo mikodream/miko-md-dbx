@@ -4,7 +4,9 @@
 // 运行: node dev/ui-test.mjs          （需先 go build -o bin/miko-md-notes ./backend）
 //
 // 覆盖: 启动、目录树渲染、打开笔记、Ctrl+S 落盘、工具栏、视图模式存储、
-//       搜索、新建笔记、图片粘贴、预览图片走 readAsset、XSS 防护、openFilesystem。
+//       搜索、新建笔记、图片粘贴、预览图片走 readAsset、XSS 防护、
+//       目录树上方图标条（新建笔记/新建文件夹/刷新/更多）、「更多」菜单
+//       （导入/备份/恢复/在文件浏览器中打开）、openFilesystem。
 import jsdomPkg from "jsdom";
 const { JSDOM, VirtualConsole } = jsdomPkg;
 import { spawn } from "node:child_process";
@@ -194,6 +196,21 @@ try {
   ok("外壳是 flex column 布局", /display:\s*flex/.test(shellBlock) && /flex-direction:\s*column/.test(shellBlock), shellBlock);
   ok("外壳不再用 grid-template-rows 分配行", !/grid-template-rows/.test(shellBlock), shellBlock);
   ok("新建笔记/文件夹按钮在树上方", !!$(".pane-tree .tree-tools #btn-new-note") && !!$(".pane-tree .tree-tools #btn-new-folder"));
+  // 树上方改成图标条：新建笔记 / 新建文件夹 ······ 刷新 / 更多
+  const treeActs = all(".pane-tree .tree-tools .tree-act");
+  ok("树上方是四个图标按钮", treeActs.length === 4 &&
+    ["btn-new-note", "btn-new-folder", "btn-refresh", "btn-more"].every((id) => !!$(".pane-tree .tree-tools #" + id)),
+    treeActs.map((b) => b.id).join(","));
+  ok("图标按钮只有 SVG、没有文字", treeActs.every((b) => !!b.querySelector("svg.tree-act-ico") && !b.textContent.trim()),
+    treeActs.map((b) => b.id + ":「" + b.textContent.trim() + "」").join(","));
+  ok("图标按钮自带 title 与 aria-label", treeActs.every((b) => !!b.getAttribute("title") && !!b.getAttribute("aria-label")),
+    treeActs.map((b) => b.id + ":" + b.getAttribute("title")).join(","));
+  ok("更多按钮声明 menu 语义", $("#btn-more").getAttribute("aria-haspopup") === "menu" &&
+    $("#btn-more").getAttribute("aria-expanded") === "false", $("#btn-more").outerHTML.slice(0, 160));
+  ok("顶栏不再重复放导入/备份/恢复/刷新/文件浏览器按钮",
+    !$(".topbar #btn-import-md") && !$(".topbar #btn-import-folder") && !$(".topbar #btn-backup") &&
+    !$(".topbar #btn-restore") && !$(".topbar #btn-open-fs") && !$(".topbar #btn-refresh"),
+    $(".topbar .tools").innerHTML.slice(0, 200));
   ok("树里的笔记行", all(".tree-row").filter((r) => r.dataset.kind === "note").length >= 1,
     all(".tree-row").map((r) => r.dataset.kind + ":" + r.textContent).join(","));
 
@@ -414,11 +431,40 @@ try {
   ok("预览无 script 元素", $("#preview").querySelectorAll("script").length === 0);
   ok("javascript: 链接不出现", !$("#preview").innerHTML.includes("javascript:"), $("#preview").innerHTML.slice(0, 300));
 
-  // 在文件浏览器中打开
-  $("#btn-open-fs").dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  // 「更多」菜单：导入 / 备份 / 恢复 / 打开所在文件夹（原来的顶栏文字按钮收进这里）
+  const moreBtn = $("#btn-more");
+  const menuItems = () => all("#menu-root .menu-item");
+  moreBtn.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  await sleep(80);
+  ok("点「更多」弹出菜单", $("#menu-root").hidden === false && menuItems().length === 5, String(menuItems().length));
+  ok("菜单展开态写到 aria-expanded", moreBtn.getAttribute("aria-expanded") === "true", String(moreBtn.getAttribute("aria-expanded")));
+  ok("菜单含导入/备份/恢复/打开所在文件夹",
+    ["import-md", "import-folder", "backup", "restore", "open-fs"].every((a) => menuItems().some((b) => b.dataset.act === a)),
+    menuItems().map((b) => b.dataset.act).join(","));
+  ok("菜单项带图标", menuItems().every((b) => !!b.querySelector("svg.menu-ico")), menuItems().map((b) => b.textContent).join("|"));
+  ok("菜单分组用两条分隔线", all("#menu-root .menu-sep").length === 2, String(all("#menu-root .menu-sep").length));
+  ok("菜单文案跟随语言", /导入|Import/.test(menuItems()[0].textContent) && /文件浏览器|File browser/.test(menuItems().at(-1).textContent),
+    menuItems().map((b) => b.textContent).join("|"));
+  // 再点一次收起
+  moreBtn.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  await sleep(80);
+  ok("再点「更多」收起菜单", $("#menu-root").hidden !== false && menuItems().length === 0, $("#menu-root").innerHTML.slice(0, 120));
+  // Esc 收起
+  moreBtn.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  await sleep(80);
+  doc.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await sleep(60);
+  ok("Esc 收起菜单", $("#menu-root").hidden !== false, $("#menu-root").innerHTML.slice(0, 120));
+
+  // 在文件浏览器中打开（走更多菜单）
+  moreBtn.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  await sleep(80);
+  menuItems().find((b) => b.dataset.act === "open-fs").dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
   await sleep(200);
   ok("openFilesystem 调用", calls.openFs.length === 1 && calls.openFs[0].id === "miko.md.notes.fs",
     JSON.stringify(calls.openFs));
+  ok("点菜单项后菜单收起", $("#menu-root").hidden !== false && menuItems().length === 0 &&
+    moreBtn.getAttribute("aria-expanded") === "false", $("#menu-root").innerHTML.slice(0, 120));
 
   // 错误路径：后端报错要可见
   calls.invoke = 0;

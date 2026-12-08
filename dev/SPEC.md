@@ -285,8 +285,10 @@ Host 可能不传 `connectionId`：此时若只存在一个会话就用它，否
 
 - 纵向结构：`.shell` 用 **flex column**（topbar / banner / workspace / statusbar），workspace 吃掉剩余高度（`flex: 1 1 auto; min-height: 0`），statusbar `flex: 0 0 auto` 且固定 26px。**不要改回按位置分配行的 `grid-template-rows`**：`#banner` 是 `hidden`（`display:none`）时不占行，grid 会把 workspace 挤进 `auto` 行、statusbar 挤进 `1fr` 行，表现为底栏被撑高或挤出视口。
 - **两栏**：左「目录树」+ 右「编辑器/预览」。**没有二级笔记列表**——全部导航靠树形展开；点文件夹是展开/收起并把它作为新建笔记的落点，点笔记直接打开。窄屏（<900px）折叠成单栏 + 返回按钮（`data-pane` 只有 `tree` / `editor`）。
-- 「新建笔记」「新建文件夹」固定在**目录树面板上方**（`.pane-tree > .tree-tools`），不占顶栏。
-- 顶栏：笔记库名、统计、搜索框、按钮组（导入 .md / 导入文件夹 / 备份 / 恢复 / 在文件浏览器中打开 / 刷新）。
+- **目录树上方的图标条**（`.pane-tree > .tree-tools`，`role="toolbar"`）：新建笔记、新建文件夹（左），刷新、更多（右，中间 `.grow` 撑开）。按钮是 26×26 的 `.tree-act`，**只有 15px 线描 SVG、没有文字**——`title` 给鼠标，`aria-label` 给读屏（`applyStaticI18n` 里对 `[data-i18n-title]` 同时写这两项）。新建笔记用主色（`.is-primary`）作为唯一的强调。
+- **「更多」是弹出菜单**（`openMoreMenu` + `showMenu`），锚在按钮左下：导入 .md / 导入文件夹 · 备份 / 恢复 · 在文件浏览器中打开（文案复用 `importMd` / `importFolder` / `backup` / `restore` / `openFs`，菜单项带 14px 图标与 `data-act`，分组用 `.menu-sep`）。**不要把这些再放回顶栏**——顶栏只留笔记库名、统计、搜索框、视图切换。
+- 菜单交互细节：点「更多」再点一次收起（`S.menuAnchor` 在 `menuOut` 里豁免锚点自身的 mousedown，否则会先关后开、看着像点不动）；`Esc` 收起；菜单展开时锚点 `aria-expanded="true"`，收起或选中任一项后复位并清空 `#menu-root`。
+- 顶栏：笔记库名、统计、搜索框、视图切换（编辑 / 分屏 / 预览）。导入、备份、恢复、文件浏览器、刷新这些动作在目录树上方的图标条与「更多」菜单里。
 - 搜索结果占用目录树的位置（含「搜索结果 · N」与「清除」），不再另开一栏。
 - **目录树的图标契约**：目录行用 14px 线描 chevron（`svg.twisty`，展开态加 `.is-open` 旋转 90°，`transition 120ms`），文件行放同宽空 `span.twisty` 占位以对齐标签；行内再放 13px 线描文件夹/笔记图标（`svg.ico`，`stroke: currentColor`）。不要用 `▸ / ▾` 文字符号——字重、基线和不同平台的字体回退都不一致。
 - **拖拽移动用 pointer 事件自绘，不要用 HTML5 DnD**：沙箱 iframe（Tauri/WKWebView）里 `dataTransfer` 经常收不到 `dragover`/`drop`，表现为"能拖但放不下、也没有反馈"。做法：`#tree` 上 `pointerdown` 记录起点与行，`window` 上 `pointermove` 超过 4px 阈值才算拖拽（`S.drag` + `.is-dragging` + 跟随指针的 `.drag-ghost` 胶囊），用 `document.elementFromPoint` + `closest(".tree-row")` 反查目标行；`pointerup` 落点、`pointercancel`/`Esc`/`window.blur` 取消。拖完 350ms 内抑制 click，避免顺手把笔记打开。系统文件拖入仍走 `fileTransfer.onDrop` 或 `dataTransfer.files`，两套互不干扰。

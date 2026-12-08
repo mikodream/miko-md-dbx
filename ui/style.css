@@ -161,13 +161,27 @@ body { overflow: hidden; }
 
 .tree { flex: 1 1 auto; padding: 6px 4px 24px; min-height: 0; }
 
-/* 新建按钮常驻在目录树上方 */
+/* 新建 / 刷新 / 更多：常驻在目录树上方的图标条 */
 .tree-tools {
-  display: flex; gap: 6px; padding: 8px 8px 6px;
+  display: flex; align-items: center; gap: 2px; padding: 6px 8px;
   border-bottom: 1px solid var(--md-border);
 }
-.tree-tools .grow { flex: 1 1 0; min-width: 0; }
-.tree-tools.hits-head { align-items: center; border-bottom: 1px solid var(--md-border); padding: 6px 8px; }
+.tree-tools .grow { flex: 1 1 auto; min-width: 0; }
+.tree-tools.hits-head { align-items: center; border-bottom: 1px solid var(--md-border); padding: 6px 8px; gap: 6px; }
+
+.tree-act {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; padding: 0;
+  border: 1px solid transparent; border-radius: var(--md-radius-sm);
+  background: transparent; color: var(--md-fg); cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+.tree-act:hover { background: var(--md-hover); border-color: var(--md-border); }
+.tree-act:active { transform: translateY(1px); }
+.tree-act:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 1px; }
+.tree-act.is-primary { color: var(--md-primary); }
+.tree-act[aria-expanded="true"] { background: var(--md-hover); border-color: var(--md-border); color: var(--md-primary); }
+.tree-act-ico { width: 15px; height: 15px; }
 .hits-title { flex: 1 1 auto; font-size: 11px; color: var(--md-muted-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .tree-row, .hit-row {
@@ -468,7 +482,7 @@ p:first-child, h1:first-child, h2:first-child { margin-top: 0; }
 /* ── 右键菜单 ─────────────────────────────────────────── */
 .menu-root { position: fixed; inset: 0; z-index: 90; pointer-events: none; }
 .menu {
-  position: absolute; min-width: 160px; padding: 4px;
+  position: absolute; min-width: 176px; padding: 4px;
   background: var(--md-surface); color: var(--md-fg);
   border: 1px solid var(--md-border); border-radius: var(--md-radius-sm);
   box-shadow: var(--md-shadow); pointer-events: auto;
@@ -480,6 +494,11 @@ p:first-child, h1:first-child, h2:first-child { margin-top: 0; }
 }
 .menu-item:hover { background: var(--md-hover); }
 .menu-item.is-danger { color: var(--md-danger); }
+/* 带图标的一行：图标 + 文案，图标用弱化色，悬停时跟文字一起变实 */
+.menu-item.has-icon { display: flex; align-items: center; gap: 9px; }
+.menu-ico { width: 14px; height: 14px; flex: 0 0 14px; color: var(--md-muted-fg); }
+.menu-item:hover .menu-ico, .menu-item:focus-visible .menu-ico { color: var(--md-fg); }
+.menu-label { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-sep { height: 1px; margin: 4px 2px; background: var(--md-border); }
 
 /* 拖拽悬停时整个工作区加高亮，避免用户不知道能放在哪 */

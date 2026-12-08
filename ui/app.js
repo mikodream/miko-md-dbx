@@ -8,7 +8,7 @@
   const I18N = {
     zh: {
       searchPlaceholder: "搜索笔记内容…", newNote: "新建笔记", newFolder: "新建文件夹", importMd: "导入 .md", importFolder: "导入文件夹",
-      backup: "备份", restore: "恢复", openFs: "文件浏览器", refresh: "刷新", exportNote: "导出", treeTitle: "目录", backToTree: "返回目录", resultsTitle: "搜索结果", clearSearch: "清除",
+      backup: "备份", restore: "恢复", openFs: "文件浏览器", refresh: "刷新", more: "更多", exportNote: "导出", treeTitle: "目录", backToTree: "返回目录", resultsTitle: "搜索结果", clearSearch: "清除",
       viewEdit: "编辑", viewSplit: "分屏", viewPreview: "预览", treeEmpty: "笔记库还是空的", listEmpty: "从左边目录树选一篇笔记",
       movedTo: "已移动到 {dir}", moveSelf: "不能移动到它自己或它的子目录", moveSameDir: "已经在这个目录里了", noResults: "没有匹配的内容",
       statusSaved: "已保存", statusUnsaved: "未保存", statusSaving: "保存中…", statusFailed: "保存失败", autoSave: "自动保存", words: "字",
@@ -39,7 +39,7 @@
     },
     en: {
       searchPlaceholder: "Search notes…", newNote: "New note", newFolder: "New folder", importMd: "Import .md", importFolder: "Import folder",
-      backup: "Backup", restore: "Restore", openFs: "File browser", refresh: "Refresh", exportNote: "Export", treeTitle: "Folders", backToTree: "Back to folders", resultsTitle: "Results", clearSearch: "Clear",
+      backup: "Backup", restore: "Restore", openFs: "File browser", refresh: "Refresh", more: "More", exportNote: "Export", treeTitle: "Folders", backToTree: "Back to folders", resultsTitle: "Results", clearSearch: "Clear",
       viewEdit: "Edit", viewSplit: "Split", viewPreview: "Preview", treeEmpty: "The vault is empty", listEmpty: "Pick a note from the folder tree",
       movedTo: "Moved to {dir}", moveSelf: "Cannot move a folder into itself", moveSameDir: "Already in this folder", noResults: "No matches",
       statusSaved: "Saved", statusUnsaved: "Unsaved", statusSaving: "Saving…", statusFailed: "Save failed", autoSave: "Auto save", words: "words",
@@ -81,7 +81,7 @@
     note: { path: "", name: "", modifiedAt: 0, dirty: false }, hits: null, searchTimer: null, viewMode: "split", autoSave: true,
     saveState: "saved", saveTimer: null, savingHandle: null, previewTimer: null, cursor: new Map(), bannerAction: null,
     pane: "tree", previewToken: 0, dragDepth: 0, lastError: "", drag: null, pd: null, dropHint: null,
-    moveTarget: "", suppressClickUntil: 0
+    moveTarget: "", suppressClickUntil: 0, menuAnchor: null
   };
   const dom = {};
   const lang = () => I18N[S.locale] || I18N.zh;
@@ -225,24 +225,61 @@
   }
 
   /* ── 自制右键菜单 ── */
-  function menuOut(e) { if (!dom.menuRoot.contains(e.target)) hideMenu(); }
-  const hideMenu = () => { dom.menuRoot.hidden = true; dom.menuRoot.textContent = ""; window.removeEventListener("mousedown", menuOut, true); };
+  // 菜单锚点按钮（如「更多」）在菜单开着时的 mousedown 不能被当成"关掉菜单"，
+  // 否则再点一次按钮会先关后开，看着像点不动——交给 click 的开关逻辑处理。
+  function menuOut(e) {
+    if (S.menuAnchor && S.menuAnchor.contains(e.target)) return;
+    if (!dom.menuRoot.contains(e.target)) hideMenu();
+  }
+  function menuKeys(e) { if (e.key === "Escape") { e.stopPropagation(); hideMenu(); } }
+  const hideMenu = () => {
+    if (S.menuAnchor) { S.menuAnchor.setAttribute("aria-expanded", "false"); S.menuAnchor = null; }
+    dom.menuRoot.hidden = true; dom.menuRoot.textContent = "";
+    window.removeEventListener("mousedown", menuOut, true);
+    document.removeEventListener("keydown", menuKeys, true);
+  };
 
-  function showMenu(x, y, items) {
+  function showMenu(x, y, items, anchor) {
     hideMenu();
-    const list = el("div", { class: "menu" });
+    const list = el("div", { class: "menu", role: "menu" });
     items.forEach((it) => {
       if (it.sep) return list.appendChild(el("div", { class: "menu-sep" }));
-      const b = el("button", { class: "menu-item" + (it.danger ? " is-danger" : ""), type: "button", text: it.label });
+      const b = el("button", {
+        class: "menu-item" + (it.danger ? " is-danger" : "") + (it.icon ? " has-icon" : ""),
+        type: "button", role: "menuitem", dataset: it.act ? { act: it.act } : null
+      });
+      const ico = it.icon ? svgIcon(it.icon, "menu-ico") : null;
+      if (ico) b.appendChild(ico);
+      b.appendChild(el("span", { class: "menu-label", text: it.label }));
       b.addEventListener("click", () => { hideMenu(); it.action(); });
       list.appendChild(b);
     });
     dom.menuRoot.appendChild(list);
     dom.menuRoot.hidden = false;
+    S.menuAnchor = anchor || null;
+    if (S.menuAnchor) S.menuAnchor.setAttribute("aria-expanded", "true");
     const r = list.getBoundingClientRect();
     list.style.left = Math.max(4, Math.min(x, window.innerWidth - r.width - 6)) + "px";
     list.style.top = Math.max(4, Math.min(y, window.innerHeight - r.height - 6)) + "px";
-    setTimeout(() => window.addEventListener("mousedown", menuOut, true), 0);
+    setTimeout(() => {
+      window.addEventListener("mousedown", menuOut, true);
+      document.addEventListener("keydown", menuKeys, true);
+    }, 0);
+  }
+
+  // 目录树上方的「更多」：导入 / 备份 / 恢复 / 打开所在文件夹
+  function openMoreMenu(anchor) {
+    if (!dom.menuRoot.hidden) { hideMenu(); return; }   // 再点一次收起
+    const r = anchor.getBoundingClientRect();
+    showMenu(r.left, r.bottom + 4, [
+      { label: t("importMd"), icon: "importFile", act: "import-md", action: actionImportMd },
+      { label: t("importFolder"), icon: "importFolder", act: "import-folder", action: actionImportFolder },
+      { sep: true },
+      { label: t("backup"), icon: "archive", act: "backup", action: actionBackup },
+      { label: t("restore"), icon: "archiveUp", act: "restore", action: actionRestore },
+      { sep: true },
+      { label: t("openFs"), icon: "openExternal", act: "open-fs", action: actionOpenFs }
+    ], anchor);
   }
 
   /* ── 路径 / 编码 / 计数 ── */
@@ -290,7 +327,13 @@
   function applyStaticI18n() {
     document.querySelectorAll("[data-i18n]").forEach((n) => { n.textContent = t(n.dataset.i18n); });
     document.querySelectorAll("[data-i18n-ph]").forEach((n) => { n.setAttribute("placeholder", t(n.dataset.i18nPh)); });
-    document.querySelectorAll("[data-i18n-title]").forEach((n) => { n.setAttribute("title", t(n.dataset.i18nTitle)); });
+    // 图标按钮没有可见文字：title 给鼠标，aria-label 给读屏
+    document.querySelectorAll("[data-i18n-title]").forEach((n) => {
+      const label = t(n.dataset.i18nTitle);
+      n.setAttribute("title", label);
+      if (!n.textContent.trim()) n.setAttribute("aria-label", label);
+    });
+    renderTreeTools();
     dom.nocTitle.textContent = t("noContextTitle");
     dom.nocBody.textContent = t("noContextBody");
     dom.nocHint.textContent = t("noContextHint");
@@ -378,6 +421,105 @@
     path.setAttribute("stroke-linejoin", "round");
     svg.appendChild(path);
     return svg;
+  }
+
+  /* ── 工具条 / 菜单图标：24 栅格线描，stroke 用 currentColor，跟文字同色 ── */
+  const ICONS = {
+    // 新建笔记：纸 + 加号
+    noteAdd: {
+      paths: ["M14 2.5H6.5A2.5 2.5 0 0 0 4 5v14a2.5 2.5 0 0 0 2.5 2.5h11A2.5 2.5 0 0 0 20 19V8.5z", "M14 2.5v6h6"],
+      lines: [[12, 11.5, 12, 17.5], [9, 14.5, 15, 14.5]]
+    },
+    // 新建文件夹：文件夹 + 加号
+    folderAdd: {
+      paths: ["M3 7.5a2 2 0 0 1 2-2h4.6l2 2.6h7.4a2 2 0 0 1 2 2v9.4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"],
+      lines: [[12, 11.6, 12, 17.4], [8.9, 14.5, 15.1, 14.5]]
+    },
+    // 刷新：单向回环箭头
+    refresh: {
+      paths: ["M20.49 15a9 9 0 1 1-2.12-9.36L23 10"],
+      polys: ["23 4 23 10 17 10"]
+    },
+    // 更多：三点
+    more: { dots: [[5, 12], [12, 12], [19, 12]] },
+    // 导入 .md：纸 + 下箭头
+    importFile: {
+      paths: ["M14 2.5H6.5A2.5 2.5 0 0 0 4 5v14a2.5 2.5 0 0 0 2.5 2.5h11A2.5 2.5 0 0 0 20 19V8.5z", "M14 2.5v6h6"],
+      lines: [[12, 10.8, 12, 16.6]],
+      polys: ["9.4 13.9 12 16.5 14.6 13.9"]
+    },
+    // 导入文件夹：文件夹 + 下箭头
+    importFolder: {
+      paths: ["M3 7.5a2 2 0 0 1 2-2h4.6l2 2.6h7.4a2 2 0 0 1 2 2v9.4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"],
+      lines: [[12, 10.4, 12, 16.2]],
+      polys: ["9.4 13.5 12 16.1 14.6 13.5"]
+    },
+    // 备份：封箱（顶部箱盖 + 中间横线）
+    archive: {
+      paths: ["M20.5 8.2v11.3a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5V8.2", "M2.5 3.5h19v4.7h-19z"],
+      lines: [[9.2, 12.4, 14.8, 12.4]]
+    },
+    // 恢复：封箱 + 上箭头
+    archiveUp: {
+      paths: ["M20.5 8.2v11.3a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5V8.2", "M2.5 3.5h19v4.7h-19z"],
+      polys: ["9.2 15.6 12 12.4 14.8 15.6"]
+    },
+    // 打开所在文件夹：外链（宿主文件浏览器）
+    openExternal: {
+      paths: ["M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"],
+      polys: ["15 3 21 3 21 9"],
+      lines: [[10.5, 13.5, 21, 3]]
+    }
+  };
+
+  function svgIcon(name, cls) {
+    const spec = ICONS[name];
+    if (!spec) return null;
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("class", cls || "ico");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "1.7");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    (spec.paths || []).forEach((d) => {
+      const p = document.createElementNS(SVG_NS, "path");
+      p.setAttribute("d", d);
+      svg.appendChild(p);
+    });
+    (spec.polys || []).forEach((points) => {
+      const p = document.createElementNS(SVG_NS, "polyline");
+      p.setAttribute("points", points);
+      svg.appendChild(p);
+    });
+    (spec.lines || []).forEach((g) => {
+      const l = document.createElementNS(SVG_NS, "line");
+      l.setAttribute("x1", g[0]); l.setAttribute("y1", g[1]); l.setAttribute("x2", g[2]); l.setAttribute("y2", g[3]);
+      svg.appendChild(l);
+    });
+    (spec.dots || []).forEach((g) => {
+      const c = document.createElementNS(SVG_NS, "circle");
+      c.setAttribute("cx", g[0]); c.setAttribute("cy", g[1]); c.setAttribute("r", g[2] == null ? 1.5 : g[2]);
+      c.setAttribute("fill", "currentColor"); c.setAttribute("stroke", "none");
+      svg.appendChild(c);
+    });
+    return svg;
+  }
+
+  // 目录树上方的图标条：新建笔记 / 新建文件夹 ······ 刷新 / 更多
+  const TREE_ACTS = [["btn-new-note", "noteAdd"], ["btn-new-folder", "folderAdd"], ["btn-refresh", "refresh"], ["btn-more", "more"]];
+
+  function renderTreeTools() {
+    TREE_ACTS.forEach((pair) => {
+      const btn = $(pair[0]);
+      if (!btn) return;
+      btn.textContent = "";
+      const svg = svgIcon(pair[1], "tree-act-ico");
+      if (svg) btn.appendChild(svg);
+    });
   }
 
   function treeNode(node) {
@@ -1452,6 +1594,7 @@
     ids.forEach((id) => { dom[id.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = $(id); });
     dom.noc = dom.nocontext; dom.exportBtn = dom.btnExport; dom.autoSaveInput = dom.autoSave;
     dom.btnNewNote = $("btn-new-note"); dom.btnNewFolder = $("btn-new-folder");
+    dom.btnMore = $("btn-more");
     dom.btnBackTree = $("btn-back-tree"); dom.btnMenuTree = $("btn-menu-tree");
     dom.viewButtons = Array.from(document.querySelectorAll(".seg-btn"));
   }
@@ -1475,13 +1618,9 @@
     cacheDom();
     on("btn-new-note", "click", () => actionNewNote());
     on("btn-new-folder", "click", () => actionNewFolder());
-    on("btn-import-md", "click", actionImportMd);
-    on("btn-import-folder", "click", actionImportFolder);
-    on("btn-backup", "click", actionBackup);
-    on("btn-restore", "click", actionRestore);
-    on("btn-open-fs", "click", actionOpenFs);
-    on("btn-export", "click", actionExport);
     on("btn-refresh", "click", manualRefresh);
+    on("btn-more", "click", () => openMoreMenu(dom.btnMore));
+    on("btn-export", "click", actionExport);
     on("btn-menu-tree", "click", () => setPane(S.pane === "tree" ? "editor" : "tree"));
     on("btn-back-tree", "click", () => setPane("tree"));
     on("ph-create", "click", () => actionNewNote(""));

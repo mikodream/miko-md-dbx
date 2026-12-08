@@ -21,12 +21,6 @@
       <input id="search" class="search" type="search" autocomplete="off" spellcheck="false" data-i18n-ph="searchPlaceholder">
     </div>
     <div class="tools">
-      <button id="btn-import-md" class="btn" type="button" data-i18n="importMd"></button>
-      <button id="btn-import-folder" class="btn" type="button" data-i18n="importFolder"></button>
-      <button id="btn-backup" class="btn" type="button" data-i18n="backup"></button>
-      <button id="btn-restore" class="btn" type="button" data-i18n="restore"></button>
-      <button id="btn-open-fs" class="btn" type="button" data-i18n="openFs"></button>
-      <button id="btn-refresh" class="btn" type="button" data-i18n="refresh"></button>
       <div class="seg" role="group" aria-label="view">
         <button class="seg-btn" type="button" data-view="edit" data-i18n="viewEdit"></button>
         <button class="seg-btn" type="button" data-view="split" data-i18n="viewSplit"></button>
@@ -45,9 +39,12 @@
 
   <main class="workspace">
     <aside class="pane pane-tree">
-      <div class="tree-tools">
-        <button id="btn-new-note" class="btn btn-primary btn-small grow" type="button" data-i18n="newNote"></button>
-        <button id="btn-new-folder" class="btn btn-small grow" type="button" data-i18n="newFolder"></button>
+      <div class="tree-tools" role="toolbar">
+        <button id="btn-new-note" class="tree-act is-primary" type="button" data-i18n-title="newNote"></button>
+        <button id="btn-new-folder" class="tree-act" type="button" data-i18n-title="newFolder"></button>
+        <span class="grow"></span>
+        <button id="btn-refresh" class="tree-act" type="button" data-i18n-title="refresh"></button>
+        <button id="btn-more" class="tree-act" type="button" data-i18n-title="more" aria-haspopup="menu" aria-expanded="false"></button>
       </div>
       <header class="pane-head">
         <span class="pane-title" data-i18n="treeTitle"></span>
