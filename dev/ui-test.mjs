@@ -526,6 +526,69 @@ try {
   ok("刷新触发 RPC", calls.invoke > 0, String(calls.invoke));
   ok("toast 容器存在", !!$("#toasts"));
 
+  // ── MCP：DBX 内置 AI 助手 / 外部 Agent 的工具发现与调用 ────────────
+  const mcpList = await sidecar.invoke("mcp/tools", { connectionId: CONNECTION_ID });
+  const mcpTools = mcpList.tools || [];
+  const mcpNames = ["list_notes", "search_notes", "read_note", "write_note", "create_note", "rename_note", "delete_note"];
+  ok("MCP 工具发现返回 7 个笔记工具", mcpTools.length === 7 &&
+    mcpNames.every((n) => mcpTools.some((t) => t.name === n)), mcpTools.map((t) => t.name).join(","));
+  ok("只读工具标注 readOnlyHint，写工具不标注",
+    ["list_notes", "search_notes", "read_note"].every((n) => mcpTools.find((t) => t.name === n)?.annotations?.readOnlyHint === true) &&
+    ["write_note", "create_note", "rename_note", "delete_note"].every((n) => !mcpTools.find((t) => t.name === n)?.annotations?.readOnlyHint),
+    JSON.stringify(mcpTools.map((t) => [t.name, t.annotations])));
+  ok("每个工具都声明 connectionId 供宿主注入",
+    mcpTools.every((t) => !!t.inputSchema?.properties?.connectionId), mcpTools.map((t) => t.name).join(","));
+  const declaredTools = Object.keys(MANIFEST.contributions.find((c) => c.type === "mcp")?.tools || {}).sort().join(",");
+  ok("manifest 的 MCP tools 声明与 mcp/tools 一致", declaredTools === mcpNames.slice().sort().join(","), declaredTools);
+
+  const mcpCall = (tool, args) => sidecar.invoke("mcp/call", {
+    connectionId: CONNECTION_ID,
+    tool,
+    arguments: { connectionId: CONNECTION_ID, ...(args || {}) },
+  });
+  const mcpText = (res) => JSON.parse(res.content[0].text);
+
+  const mcpSearch = await mcpCall("search_notes", { query: "索引" });
+  ok("MCP search_notes 命中笔记", mcpSearch.isError === false &&
+    mcpText(mcpSearch).hits.some((h) => h.path === "索引.md"), JSON.stringify(mcpSearch).slice(0, 300));
+
+  const mcpRead = await mcpCall("read_note", { path: "索引.md" });
+  const mcpReadData = mcpText(mcpRead);
+  ok("MCP read_note 返回正文与 modifiedAt", mcpRead.isError === false &&
+    mcpReadData.path === "索引.md" && typeof mcpReadData.content === "string" && mcpReadData.content.length > 0 &&
+    typeof mcpReadData.modifiedAt === "number",
+    JSON.stringify(mcpRead).slice(0, 300));
+
+  const mcpCreated = await mcpCall("create_note", { dir: "", title: "MCP 写入测试" });
+  const mcpCreatedData = mcpText(mcpCreated);
+  ok("MCP create_note 新建空笔记", mcpCreated.isError === false && !!mcpCreatedData.path,
+    JSON.stringify(mcpCreated).slice(0, 300));
+
+  const mcpWritten = await mcpCall("write_note", {
+    path: mcpCreatedData.path, content: "# MCP 写入\n\n由 AI 助手写入。", expectedModifiedAt: mcpCreatedData.modifiedAt,
+  });
+  const mcpWrittenData = mcpText(mcpWritten);
+  ok("MCP write_note 写入正文", mcpWritten.isError === false && mcpWrittenData.size > 0,
+    JSON.stringify(mcpWritten).slice(0, 300));
+  const mcpReRead = await mcpCall("read_note", { path: mcpCreatedData.path });
+  ok("MCP 写入后读回内容一致", mcpText(mcpReRead).content.includes("由 AI 助手写入。"),
+    JSON.stringify(mcpReRead).slice(0, 300));
+
+  const mcpConflict = await mcpCall("write_note", {
+    path: mcpCreatedData.path, content: "覆盖", expectedModifiedAt: 1,
+  });
+  ok("MCP write_note 过期 modifiedAt 触发 CONFLICT", mcpConflict.isError === true &&
+    /CONFLICT/.test(mcpConflict.content[0].text), JSON.stringify(mcpConflict).slice(0, 300));
+
+  const mcpEscape = await mcpCall("read_note", { path: "../../outside.md" });
+  ok("MCP 路径越界被拒绝", mcpEscape.isError === true, JSON.stringify(mcpEscape).slice(0, 300));
+  const mcpUnknown = await mcpCall("no_such_tool", {});
+  ok("MCP 未知工具返回 isError", mcpUnknown.isError === true && /UNKNOWN_TOOL/.test(mcpUnknown.content[0].text),
+    JSON.stringify(mcpUnknown).slice(0, 300));
+
+  const mcpDeleted = await mcpCall("delete_note", { path: mcpCreatedData.path, permanent: true });
+  ok("MCP delete_note 清理测试笔记", mcpDeleted.isError === false, JSON.stringify(mcpDeleted).slice(0, 300));
+
   ok("没有未捕获的 jsdom 错误", consoleErrors.length === 0, consoleErrors.join(" | "));
 } catch (e) {
   ok("测试流程无异常", false, e && e.stack ? e.stack.split("\n").slice(0, 4).join(" | ") : String(e));

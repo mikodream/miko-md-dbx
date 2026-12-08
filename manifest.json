@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "miko.md.notes",
   "name": "MIKO.MD 笔记",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "publisher": "miko",
   "description": "把一个本地目录当成笔记库来用：笔记是真实的 .md 文件，文件夹是真实的子目录，同时可作为 mdnotes:// 虚拟文件系统浏览。",
   "icon": "assets/plugin.svg",
@@ -102,6 +102,50 @@
       "label": "MIKO.MD 笔记",
       "description": "目录树、编辑器、实时预览与图片粘贴。",
       "icon": "assets/plugin.svg"
+    },
+    {
+      "type": "mcp",
+      "id": "miko.md.notes.mcp",
+      "description": "让 DBX AI 助手搜索、读取和编辑笔记库中的 Markdown 笔记。",
+      "ai_tools": true,
+      "external_tools": true,
+      "toolsets": [
+        {
+          "id": "notes",
+          "title": "MIKO.MD 笔记",
+          "description": "搜索、读取与编辑本地 Markdown 笔记。"
+        }
+      ],
+      "tools": {
+        "list_notes": {
+          "access": "read",
+          "toolset": "notes"
+        },
+        "search_notes": {
+          "access": "read",
+          "toolset": "notes"
+        },
+        "read_note": {
+          "access": "read",
+          "toolset": "notes"
+        },
+        "write_note": {
+          "access": "write",
+          "toolset": "notes"
+        },
+        "create_note": {
+          "access": "write",
+          "toolset": "notes"
+        },
+        "rename_note": {
+          "access": "write",
+          "toolset": "notes"
+        },
+        "delete_note": {
+          "access": "full",
+          "toolset": "notes"
+        }
+      }
     },
     {
       "type": "filesystem-provider",

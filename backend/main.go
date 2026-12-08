@@ -28,7 +28,7 @@ import (
 // the stderr banner can never disagree.
 const (
 	pluginID        = "miko.md.notes"
-	pluginVersion   = "0.1.6"
+	pluginVersion   = "0.1.7"
 	protocolVersion = 1
 
 	codeMethodNotFound = -32601
@@ -346,6 +346,10 @@ func newServer() *server {
 	}
 	s.handlers = map[string]handlerFunc{
 		"plugin/initialize": s.pluginInitialize,
+
+		// DBX 内置 AI 助手与外部 dbx MCP 服务器只认这两个方法。
+		"mcp/tools": s.mcpTools,
+		"mcp/call":  s.mcpCall,
 
 		"connection/test":       s.connectionTest,
 		"connection/connect":    s.connectionConnect,
