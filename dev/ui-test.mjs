@@ -505,6 +505,19 @@ try {
   ok("点菜单项后菜单收起", $("#menu-root").hidden !== false && menuItems().length === 0 &&
     moreBtn.getAttribute("aria-expanded") === "false", $("#menu-root").innerHTML.slice(0, 120));
 
+  // mock / 旧宿主未实现 host.openFilesystem：降级为友好提示，不把英文错误推到状态栏
+  const origOpenFs = win.dbxPlugin.openFilesystem;
+  win.dbxPlugin.openFilesystem = async () => { throw new Error("Unsupported mock host method: host.openFilesystem"); };
+  moreBtn.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  await sleep(80);
+  menuItems().find((b) => b.dataset.act === "open-fs").dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  await sleep(200);
+  const lastToast = () => all("#toasts .toast").at(-1);
+  ok("mock 宿主不支持文件浏览器时友好降级",
+    !$("#status-msg").textContent.includes("Unsupported") && /不支持/.test(lastToast()?.textContent || ""),
+    $("#status-msg").textContent + " | " + (lastToast()?.textContent || ""));
+  win.dbxPlugin.openFilesystem = origOpenFs;
+
   // 错误路径：后端报错要可见
   calls.invoke = 0;
   sidecar.call; // noop

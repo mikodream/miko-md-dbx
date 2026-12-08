@@ -107,6 +107,8 @@
     const m = /^\s*([A-Z][A-Z0-9_]+)\s*:\s*/.exec(raw);
     let code = m ? m[1] : "";
     if (!code && /timeout|timed out/i.test(raw)) code = "TIMEOUT";
+    // 宿主（含 mock 宿主）未实现某个 Host API 时不会带错误码，按文案识别为不支持
+    if (!code && /unsupported|not supported/i.test(raw)) code = "UNSUPPORTED";
     const table = lang().errors, known = table[code];
     if (!known) return { code: code || "UNKNOWN", raw, message: raw || table.UNKNOWN };
     const detail = m ? raw.slice(m[0].length) : "";
@@ -1858,7 +1860,16 @@
     const api = plugin();
     if (!api || typeof api.openFilesystem !== "function") return toast(t("errors").UNSUPPORTED, "error");
     try { await api.openFilesystem("miko.md.notes.fs", { connectionId: S.connectionId }); }
-    catch (e) { reportError(errInfo(e)); }
+    catch (e) {
+      const info = errInfo(e);
+      // mock / 旧宿主未实现文件系统入口：只给一句友好提示，不把英文原始错误写进状态栏
+      if (info.code === "UNSUPPORTED") {
+        S.lastError = ""; renderStatus();
+        toast(t("errors").UNSUPPORTED, "error");
+        return;
+      }
+      reportError(info);
+    }
   }
 
   function insertMarkdown(markdown) {
