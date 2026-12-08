@@ -303,8 +303,11 @@
   function paragraph(lines, opts) {
     var html = "";
     for (var k = 0; k < lines.length; k++) {
-      var hard = / {2,}$/.test(lines[k]);
-      html += inline(lines[k].replace(/[ \t]+$/, ""), opts);
+      var line = lines[k];
+      var hard = / {2,}$/.test(line);
+      // 实时编辑要保留用户敲的行尾/连续空格，普通预览仍按 Markdown 规则裁掉
+      if (!(opts && opts.keepSpaces)) line = line.replace(/[ \t]+$/, "");
+      html += inline(line, opts);
       if (k < lines.length - 1) html += hard ? "<br>" : " ";
     }
     return html;
@@ -315,7 +318,17 @@
     var i = 0;
     while (i < lines.length) {
       var line = lines[i];
-      if (!line.trim()) { i++; continue; }
+      if (!line.trim()) {
+        var j = i;
+        while (j < lines.length && !lines[j].trim()) j++;
+        // 实时编辑把成组的空行还原成真正的空段落；普通预览仍然忽略空行
+        if (opts && opts.keepEmpty) {
+          var empties = Math.floor((j - i) / 2);
+          for (var e = 0; e < empties; e++) out.push("<p><br></p>");
+        }
+        i = j;
+        continue;
+      }
 
       var fence = /^\s{0,3}(`{3,}|~{3,})\s*([^`\s]*)\s*$/.exec(line);
       if (fence) {

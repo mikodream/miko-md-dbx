@@ -877,6 +877,7 @@ type searchHit struct {
 	Line    int    `json:"line"`
 	Text    string `json:"text"`
 	Snippet string `json:"snippet"`
+	Match   string `json:"match,omitempty"` // "name" = 命中文件名，Line 为 0
 }
 
 func (s *server) notesSearch(p rawParams) (any, *rpcError) {
@@ -923,9 +924,43 @@ func (s *server) notesSearch(p rawParams) (any, *rpcError) {
 		})
 		sort.Strings(files)
 
+		// 第一轮：文件名命中优先返回，保证长笔记库里的文件名结果不会被正文结果挤出 limit
+		nameMatched := make(map[string]bool, len(hits))
 		for _, rel := range files {
 			if len(hits) >= limit {
 				break
+			}
+			name := slashpath.Base(rel)
+			if !strings.Contains(strings.ToLower(name), lowerQuery) {
+				continue
+			}
+			title := strings.TrimSuffix(name, slashpath.Ext(name))
+			if abs, _, perr := v.absPath(rel); perr == nil {
+				if info, serr := os.Stat(abs); serr == nil && !info.IsDir() && info.Size() <= maxNoteBytes {
+					if data, rerr := os.ReadFile(abs); rerr == nil {
+						title = noteTitle(rel, strings.ToValidUTF8(string(data), "\uFFFD"))
+					}
+				}
+			}
+			hits = append(hits, searchHit{
+				Path:    rel,
+				Name:    name,
+				Title:   title,
+				Line:    0,
+				Text:    rel,
+				Snippet: rel,
+				Match:   "name",
+			})
+			nameMatched[rel] = true
+		}
+
+		// 第二轮：正文命中。文件名已命中的笔记不再重复列出，避免同一篇出现多次
+		for _, rel := range files {
+			if len(hits) >= limit {
+				break
+			}
+			if nameMatched[rel] {
+				continue
 			}
 			abs, _, perr := v.absPath(rel)
 			if perr != nil {

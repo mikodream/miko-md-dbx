@@ -19,6 +19,10 @@
     </div>
     <div class="search-wrap">
       <input id="search" class="search" type="search" autocomplete="off" spellcheck="false" data-i18n-ph="searchPlaceholder">
+      <span class="search-keys" aria-hidden="true">
+        <kbd class="search-key">Ctrl</kbd>
+        <kbd class="search-key">K</kbd>
+      </span>
     </div>
     <div class="tools">
       <div class="seg" role="group" aria-label="view">
@@ -83,6 +87,7 @@
       <div id="editor-body" class="editor-body" data-view="split">
         <div class="editor-col">
           <textarea id="editor" class="editor" spellcheck="false" wrap="soft" disabled></textarea>
+          <div id="wysiwyg" class="wysiwyg preview scroll" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true"></div>
           <div id="placeholder" class="placeholder" hidden>
             <h2 id="ph-title" class="ph-title"></h2>
             <p id="ph-body" class="ph-body"></p>
@@ -128,6 +133,17 @@
 </div>
 
 <div id="toasts" class="toasts"></div>
+<div id="search-modal" class="search-modal" hidden>
+  <div class="search-modal-backdrop"></div>
+  <div class="search-modal-card" role="dialog" aria-modal="true">
+    <input id="search-modal-input" class="search-modal-input" type="search" autocomplete="off" spellcheck="false" data-i18n-ph="searchPlaceholder">
+    <div id="search-modal-results" class="search-modal-results scroll"></div>
+    <div class="search-modal-foot">
+      <span data-i18n="searchHint"></span>
+    </div>
+  </div>
+</div>
+
 <div id="modal-root" class="modal-root" hidden></div>
 <div id="menu-root" class="menu-root" hidden></div>
 
