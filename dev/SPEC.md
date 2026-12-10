@@ -317,8 +317,10 @@ sidecar 不主动推消息给 UI（协议里 sidecar 只应答请求），所以
 - **拖拽改宽**：栏间有个 `#pane-resize` 手柄（`.pane-resize`），absolute 定位贴在目录栏右缘（`left: var(--pane-edge)`），宽 10px 命中区、中间 4px 抓握条，`cursor: col-resize`。pointerdown 进入拖拽 → pointermove 按 `e.clientX - workspace.left` 算新宽度 → pointerup 落盘。
   - `setPointerCapture` **必须包 try/catch**：少数环境（jsdom、个别沙箱）没有这个 API 或会抛错，缺了只是移出手柄跟丢，不该让整个拖拽失效。
   - 宽度夹在 `TREE_W_MIN=180`、`TREE_W_MAX=480`，且不超过 workspace 宽度的 50%（`clampTreeW`）。拖到超宽被静默夹住。
-- **折叠/展开（圆形按钮压边框）**：一个圆形 `#pane-toggle`（`.pane-toggle`，20px、`border-radius:50%`）压在目录栏右边框上、**垂直居中**（`top:50%; left:var(--pane-edge); translate(-50%,-50%)`），里面是 `chevron()` 箭头。展开时箭头朝左（点它收起），折叠后 CSS `rotate(180deg)` 翻成朝右（点它展开）；`title`/`aria-label` 跟着切 `collapsePane`/`expandPane`。
-  - **折叠不留窄边**：`.workspace` 用 `--pane-edge: var(--tree-w)`，`.shell[data-collapsed="1"]` 时把它覆成 `0px`，grid 第一列随之收成 0——目录栏整个消失，只剩压在最左缘的圆形按钮。手柄、按钮都锚 `--pane-edge`，三者始终对齐。折叠态手柄 `display:none`（列宽 0 没得拖），避免和圆形按钮重叠。
+- **折叠/展开（圆形按钮压边框）**：一个圆形 `#pane-toggle`（`.pane-toggle`，22px、`border-radius:50%`、半透明底 `color-mix(in srgb, var(--md-bg) 72%, transparent)` + 1px 边框，hover 才转主色）压在目录栏右边框上、**垂直居中**（`top:50%; left:var(--pane-edge); translate(-50%,-50%)`），里面是专用的 `paneChevron()` 箭头。展开时箭头朝左（点它收起），折叠后 `rotate(180deg)` 翻成朝右（点它展开）；`title`/`aria-label` 跟着切 `collapsePane`/`expandPane`。
+  - **箭头必须用 `.pane-chevron`，不能复用树行的 `twisty`**：`.twisty.is-open { rotate(90deg) }` 是树行文件夹的展开规则，会连带把按钮箭头转成朝下，而且特异性盖掉按钮自己的 rotate。
+  - **折叠不留窄边**：grid 列宽直接吃 `--pane-edge`（不是 `--tree-w`），`.shell[data-collapsed="1"]` 时把它覆成 `0px`，第一列真的收成 0——目录栏整个消失。`--tree-w` 只存用户拖出来的宽度，展开时自动还原。折叠态 `.pane-tree` 的 `border-right` 也归零，免得留一条竖线；手柄 `display:none`（列宽 0 没得拖）。
+  - **折叠态按钮位置**：目录栏宽 0 时按钮若仍 `translate(-50%)` 会有一半跑到视口外（`x` 为负被裁），必须改成 `left:4px; translate(0,-50%)` 让它整体落在框内，并保持完整圆形。
   - 工具条里**没有**收起按钮——收起/展开只靠这个圆形按钮（旧的 `btn-collapse`/`btn-expand` 已删）。
 - **持久化**：`LAYOUT_KEY + connectionId` 存 `{ treeW, collapsed }`，`init` 时 `loadTreeLayout()` 读回并 `applyTreeLayout()`。宽度与折叠态都按连接记，不同笔记库各记各的。
 - **窄屏**：已移除旧的 ≤900px 单栏切换（`data-pane` + `.only-narrow`），目录栏宽窄都是两栏，`bindTreeResize` 里不再有宽度守卫，手柄任何宽度都能拖。收起只靠圆形按钮。

@@ -194,11 +194,14 @@ body { overflow: hidden; }
 .banner-actions { display: flex; gap: 6px; }
 
 /* ── 两栏：目录树 + 编辑器 ─────────────────────────────── */
-/* 目录栏宽度可拖：--tree-w 由 JS 写入（拖手柄 / 折叠时置 0），落在 180..420px 之间 */
+/* 目录栏宽度可拖：--tree-w 存用户拖出来的宽度；--pane-edge 是实际生效的栏宽
+   （展开 = --tree-w，折叠 = 0）。grid 吃 --pane-edge，所以折叠时目录栏真的收成 0。 */
 .workspace {
   position: relative;
+  --tree-w: 268px;
+  --pane-edge: var(--tree-w);
   display: grid;
-  grid-template-columns: var(--tree-w, 268px) minmax(0, 1fr);
+  grid-template-columns: var(--pane-edge) minmax(0, 1fr);
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
@@ -209,10 +212,13 @@ body { overflow: hidden; }
 .pane-main { background: var(--md-bg); }
 
 /* ── 栏间拖拽手柄 + 折叠态 ─────────────────────────────── */
-/* --pane-edge 是目录栏右缘的 x 坐标：手柄、圆形折叠按钮都对齐这条线，
-   折叠时 grid 列收成 0、变量跟着变 0，按钮和手柄一起滑到最左，不留窄边。 */
-.workspace { --pane-edge: var(--tree-w, 268px); }
+/* 折叠：--pane-edge 覆成 0 → grid 第一列收成 0（目录栏真的消失），
+   按钮滑到最左缘。--tree-w 保留，展开时自动还原用户拖出来的宽度。 */
 .shell[data-collapsed="1"] .workspace { --pane-edge: 0px; }
+/* 列宽 0 时 pane-tree 内容已被 .pane 的 overflow:hidden 裁掉，这里连右边框一起去掉，
+   免得留一条竖线；手柄也没得拖，藏掉。 */
+.shell[data-collapsed="1"] .pane-tree { border-right: 0; }
+.shell[data-collapsed="1"] .pane-resize { display: none; }
 
 /* 拖拽手柄：宽 10px 命中区，中间一条 4px 抓握条，hover/拖动时点亮 */
 .pane-resize {
@@ -232,24 +238,35 @@ body { overflow: hidden; }
 .workspace.is-resizing { cursor: col-resize; user-select: none; }
 .workspace.is-resizing .pane-resize { position: fixed; }
 
-/* 圆形折叠按钮：压在目录栏右边框上、垂直居中，展开时 ← 收起，折叠后 → 展开 */
+/* 折叠按钮：压在目录栏右缘、垂直居中的小圆按钮。
+   默认极淡（半透明底 + 细边框），不抢目录树的视觉；hover 才显主色，和 .tree-act 一套过渡。 */
 .pane-toggle {
   position: absolute; top: 50%; left: var(--pane-edge);
   transform: translate(-50%, -50%);
   z-index: 6;
-  width: 20px; height: 20px; padding: 0; margin: 0;
+  width: 22px; height: 22px; padding: 0; margin: 0;
   display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--md-border);
   border-radius: 50%;
-  background: var(--md-muted); color: var(--md-muted-fg);
-  box-shadow: 0 0 0 1px var(--md-border);
-  line-height: 1;
+  background: color-mix(in srgb, var(--md-bg) 72%, transparent);
+  color: var(--md-muted-fg);
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
   -webkit-app-region: no-drag;
 }
-.pane-toggle:hover { background: var(--md-hover); color: var(--md-primary); }
+.pane-toggle:hover {
+  background: var(--md-bg); border-color: var(--md-primary); color: var(--md-primary);
+}
+.pane-toggle:active { transform: translate(-50%, -50%) scale(0.9); }
 .pane-toggle:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 1px; }
+/* 折叠时目录栏宽 0：按钮整体挪进视口内（留 4px 呼吸，不贴死也不被裁掉），保持完整圆形 */
+.shell[data-collapsed="1"] .pane-toggle {
+  left: 4px; transform: translate(0, -50%);
+}
+.shell[data-collapsed="1"] .pane-toggle:active { transform: translate(0, -50%) scale(0.9); }
 /* 箭头用 .pane-chevron（不是树行的 .twisty——那玩意 .is-open 有 rotate(90deg)，
    会把按钮箭头转成朝下）。展开朝左，折叠 rotate(180deg) 朝右；旋转由 JS 写内联，这里只管尺寸。 */
-.pane-toggle .pane-chevron { width: 14px; height: 14px; display: block; }
+.pane-toggle .pane-chevron { width: 12px; height: 12px; display: block; }
 /* 折叠后手柄失去意义（列宽 0 没得拖），藏掉免得和圆形按钮重叠 */
 .shell[data-collapsed="1"] .pane-resize { display: none; }
 
