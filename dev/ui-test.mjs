@@ -543,7 +543,7 @@ try {
   fsRows().find((r) => r.querySelector(".fs-name")?.textContent === "工作")
     .dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
   await waitFor(() => fsCrumb() === "/工作" && fsNames().includes("周报.md") && fsNames().includes("深层"),
-    "进入工作子目录", 6000);
+    "进入工作子目录（crumb=" + fsCrumb() + " names=" + JSON.stringify(fsNames()) + "）", 6000);
   ok("进入子目录列出内容", fsNames().includes("周报.md") && fsNames().includes("深层"),
     JSON.stringify(fsNames()));
 
@@ -619,17 +619,24 @@ try {
       String(existsSync(path.join(vault, "工作", "临时目录"))));
   }
 
-  // 剪切「工作」→ 在空白处粘贴（同目录，无动作）；先切到子目录再粘贴才看得出移动
-  menuItems().find((b) => /剪切|Cut/.test(b.textContent))
-    .dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-  await sleep(120);
-  ok("剪切后粘贴键可用", !fsAct("paste").disabled);
-  // 进入「工作」再把剪贴板粘到当前目录（把 工作 移进 工作 里没意义，改为验证 paste 无异常即可）
-  fsRows().find((r) => r.querySelector(".fs-name")?.textContent === "工作")
-    .dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-  await sleep(200);
-  const pasteDisabled = fsAct("paste").disabled;
-  ok("粘贴到自身目录被忽略（剪贴板清空或按钮禁用）", pasteDisabled || fsNames().length > 0, String(pasteDisabled));
+  // 剪切 → 粘贴：右键「工作」开它自己的菜单再点剪切，别依赖上一个用例留下的菜单状态
+  // （内联重命名 / Esc 取消那两组跑完，剪贴板已被清空，打开的是空白菜单、里面没有「剪切」）
+  const workRowCut = fsRows().find((r) => r.querySelector(".fs-name")?.textContent === "工作");
+  workRowCut.dispatchEvent(new win.MouseEvent("contextmenu", { bubbles: true, clientX: 100, clientY: 100 }));
+  await sleep(80);
+  const cutItem = menuItems().find((b) => /剪切|Cut/.test(b.textContent));
+  ok("剪切菜单项存在", !!cutItem, menuItems().map((b) => b.textContent).join(" | "));
+  if (cutItem) {
+    cutItem.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+    await sleep(120);
+    ok("剪切后粘贴键可用", !fsAct("paste").disabled);
+    // 进入「工作」再粘到当前目录＝粘到自己里，产品应忽略（清剪贴板/按钮禁用），不报错
+    fsRows().find((r) => r.querySelector(".fs-name")?.textContent === "工作")
+      .dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+    await waitFor(() => fsCrumb() === "/工作", "进入工作准备粘贴", 6000);
+    const pasteDisabled = fsAct("paste")?.disabled;
+    ok("粘贴到自身目录被忽略（剪贴板清空或按钮禁用）", pasteDisabled || fsNames().length > 0, String(pasteDisabled));
+  }
 
   // 空白处右键 → 粘贴到此处 / 新建文件夹 / 刷新 / 排序
   $(".fs-list").dispatchEvent(new win.MouseEvent("contextmenu", { bubbles: true, clientX: 60, clientY: 60 }));
