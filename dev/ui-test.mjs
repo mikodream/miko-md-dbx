@@ -538,20 +538,23 @@ try {
     moreBtn.getAttribute("aria-expanded") === "false", $("#menu-root").innerHTML.slice(0, 120));
 
   // 进入子目录：点「工作」应列出周报.md / 深层 / 随手记.md
+  // 点行会触发异步 renderFsBrowser()，得等面包屑切到 /工作 且列表稳定，不能死等固定毫秒
+  const fsCrumb = () => doc.querySelector(".fs-crumb-path")?.textContent || "";
   fsRows().find((r) => r.querySelector(".fs-name")?.textContent === "工作")
     .dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-  await sleep(300);
-  const subNames = fsNames();
-  ok("进入子目录列出内容", subNames.includes("周报.md") && subNames.includes("深层"),
-    JSON.stringify(subNames));
+  await waitFor(() => fsCrumb() === "/工作" && fsNames().includes("周报.md") && fsNames().includes("深层"),
+    "进入工作子目录", 6000);
+  ok("进入子目录列出内容", fsNames().includes("周报.md") && fsNames().includes("深层"),
+    JSON.stringify(fsNames()));
 
   // 工具条：返回上一级（回到根）
-  const fsAct = (key) => dom.modalRoot.querySelector(`[data-fs="${key}"]`);
+  const fsAct = (key) => $("#modal-root")?.querySelector(`[data-fs="${key}"]`);
   ok("工具条按钮齐备", ["back", "up", "refresh", "sort", "paste"].every((k) => !!fsAct(k)),
     ["back", "up", "refresh", "sort", "paste"].map((k) => k + "=" + !!fsAct(k)).join(" "));
-  ok("根目录时「返回/上一级」禁用", fsAct("back").disabled && fsAct("up").disabled);
+  ok("子目录时「上一级」可用、返回有历史", !fsAct("up").disabled && !fsAct("back").disabled,
+    "up=" + fsAct("up").disabled + " back=" + fsAct("back").disabled);
   fsAct("back").dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-  await sleep(200);
+  await waitFor(() => fsCrumb() === "/" && fsNames().includes("索引.md"), "返回键回到库根", 6000);
   ok("返回键回到库根", fsNames().includes("索引.md"), JSON.stringify(fsNames()));
 
   // 排序菜单：按修改时间

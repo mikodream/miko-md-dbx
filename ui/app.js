@@ -2379,10 +2379,13 @@
     }
     row.appendChild(el("span", { class: "fs-meta", text: isDir ? "" : fsFormatSize(entry.size) }));
     row.appendChild(el("span", { class: "fs-meta", text: fsFormatTime(entry.modifiedAt) }));
+    // 先把落点算成字符串闭包住：点击后 renderFsBrowser() 会把整份列表重建，
+    // 到时候再读 this/entry 的 DOM 引用就是已脱挂的旧行了。
+    const targetDir = isDir ? rel.replace(/\/$/, "") : null;
     row.addEventListener("click", () => {
       if (isDir) {
         fsHistory.push(fsBrowseDir);
-        fsBrowseDir = rel.replace(/\/$/, "");
+        fsBrowseDir = targetDir;
         fsInserting = false;
         fsEditingName = null;
         renderFsBrowser();
