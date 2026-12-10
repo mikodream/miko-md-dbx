@@ -161,7 +161,7 @@
         "write",
         "delete",
         "rename",
-        "mkdir"
+        "createDirectory"
       ]
     }
   ],

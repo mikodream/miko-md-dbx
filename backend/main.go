@@ -101,6 +101,15 @@ func errSession() *rpcError {
 
 func logf(format string, args ...any) {
 	fmt.Fprintf(os.Stderr, "[miko-md-notes] "+format+"\n", args...)
+
+}
+
+// truncateForLog 防止一条超大返回把日志刷爆（比如 list 一个几千项的目录）。
+func truncateForLog(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	return s[:max] + "…(截断 " + strconv.Itoa(len(s)-max) + " 字节)"
 }
 
 // rawParams is a tolerant view over params: every field is kept raw so that a
@@ -431,6 +440,14 @@ func (s *server) handleLine(line []byte) {
 		s.writeFailure(id, rerr)
 		return
 	}
+	// filesystem/* 的返回由宿主按 Rust serde 严格解码，字段类型写错只会得到一句
+	// "Failed to decode plugin ..."，看不出是哪个字段。把实际返回打到 stderr，
+	// 排查时一看就知道宿主收到了什么。
+	if strings.HasPrefix(req.Method, "filesystem/") {
+		if dump, derr := json.Marshal(result); derr == nil {
+			logf("%s -> %s", req.Method, truncateForLog(string(dump), 2000))
+		}
+	}
 	s.writeSuccess(id, result)
 }
 
@@ -499,10 +516,105 @@ func (s *server) session(id string) (*Vault, *rpcError) {
 	s.mu.Lock()
 	v, ok := s.sessions[id]
 	s.mu.Unlock()
-	if !ok || v == nil {
-		return nil, errSession()
+	if ok && v != nil {
+		return v, nil
 	}
-	return v, nil
+	// 会话不在内存里：宿主可能重启过 sidecar，或在调试宿主里根本不发 connection/connect，
+	// 只带 connectionId 来调 notes/*。connection/connect 时我们落过盘，这里按 id 恢复，
+	// 免得每个请求都回 SESSION_MISSING（UI 会每 2 秒重试一次，日志被刷满）。
+	if rv := restoreSession(id); rv != nil {
+		s.mu.Lock()
+		s.sessions[id] = rv
+		s.mu.Unlock()
+		logf("session %q restored from disk vault=%s", id, rv.Root)
+		return rv, nil
+	}
+	return nil, errSession()
+}
+
+// ------------------------------------------------------------ session store --
+// 连接配置落盘：{connectionId -> {vault_path, assets_dir, trash_enabled}}。
+// 只为了"sidecar 重启后还能接上"，不存任何笔记内容。
+
+type sessionRecord struct {
+	VaultPath    string `json:"vault_path"`
+	AssetsDir    string `json:"assets_dir"`
+	TrashEnabled bool   `json:"trash_enabled"`
+}
+
+func sessionStorePath() string {
+	return filepath.Join(pluginDataDir(), "sessions.json")
+}
+
+func readSessionStore() map[string]sessionRecord {
+	out := map[string]sessionRecord{}
+	data, err := os.ReadFile(sessionStorePath())
+	if err != nil {
+		return out
+	}
+	if jerr := json.Unmarshal(data, &out); jerr != nil {
+		return map[string]sessionRecord{}
+	}
+	if out == nil {
+		out = map[string]sessionRecord{}
+	}
+	return out
+}
+
+func saveSessionRecord(id string, rec sessionRecord) {
+	if strings.TrimSpace(id) == "" {
+		return
+	}
+	all := readSessionStore()
+	all[id] = rec
+	data, err := json.Marshal(all)
+	if err != nil {
+		return
+	}
+	dir := pluginDataDir()
+	if merr := os.MkdirAll(dir, 0o755); merr != nil {
+		return
+	}
+	// 原子写：先写临时文件再 rename，避免并发/断电留下半个 JSON
+	tmp := filepath.Join(dir, "sessions.json.tmp")
+	if werr := os.WriteFile(tmp, data, 0o644); werr != nil {
+		return
+	}
+	_ = os.Rename(tmp, sessionStorePath())
+}
+
+func forgettingSessionRecord(id string) {
+	if strings.TrimSpace(id) == "" {
+		return
+	}
+	all := readSessionStore()
+	if _, ok := all[id]; !ok {
+		return
+	}
+	delete(all, id)
+	if data, err := json.Marshal(all); err == nil {
+		_ = os.WriteFile(sessionStorePath(), data, 0o644)
+	}
+}
+
+func restoreSession(id string) *Vault {
+	rec, ok := readSessionStore()[id]
+	if !ok || strings.TrimSpace(rec.VaultPath) == "" {
+		return nil
+	}
+	root, rerr := expandVaultPath(rec.VaultPath)
+	if rerr != nil {
+		return nil
+	}
+	// 目录已被删/移走就别恢复了，让调用方拿到 SESSION_MISSING 而不是一堆 IO 错误
+	if st, err := os.Stat(root); err != nil || !st.IsDir() {
+		return nil
+	}
+	assets := rec.AssetsDir
+	if assets == "" {
+		assets = defaultAssetsDir
+	}
+	return newVault(root, assets, rec.TrashEnabled)
 }
 
 // fsVault resolves the identity for filesystem/*: an explicit connectionId
@@ -641,6 +753,12 @@ func (s *server) connectionConnect(p rawParams) (any, *rpcError) {
 	s.mu.Lock()
 	s.sessions[id] = v
 	s.mu.Unlock()
+	// 落盘，sidecar 重启或宿主只带 connectionId 调 RPC 时能自动恢复会话
+	saveSessionRecord(id, sessionRecord{
+		VaultPath:    v.Root,
+		AssetsDir:    v.AssetsDir,
+		TrashEnabled: v.TrashEnabled,
+	})
 	logf("connected session %q vault=%s", id, v.Root)
 
 	return map[string]any{
@@ -662,6 +780,7 @@ func (s *server) connectionDisconnect(p rawParams) (any, *rpcError) {
 	s.mu.Lock()
 	delete(s.sessions, id)
 	s.mu.Unlock()
+	forgettingSessionRecord(id)
 	return map[string]any{"success": true}, nil
 }
 

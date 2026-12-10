@@ -59,10 +59,12 @@ params: 同上
 result: `{ success: true, vault: { path, name, noteCount, folderCount } }`
 建立会话：`sessions[connection.id] = vault`。重复 connect 幂等（覆盖同一 key）。
 
+**连接配置要落盘**（`pluginDataDir()/sessions.json`，`{connectionId -> {vault_path, assets_dir, trash_enabled}}`，原子写）。原因：sidecar 重启后内存会话全丢，而有些宿主（包括插件调试页）**从不发 `connection/connect`**，只带 `connectionId` 直接调 `notes/*` / `filesystem/*`。不落盘就会每个请求都回 `SESSION_MISSING`，UI 每 2 秒重试一次，日志被刷满。`session(id)` 查不到内存会话时先尝试 `restoreSession(id)`（校验目录仍存在且是目录），成功则回填内存。只存连接配置，不存任何笔记内容。
+
 ### 3.3 `connection/disconnect`
 
 params: `{ provider, connection, runtime }`
-result: `{ success: true }`；删除会话，幂等。
+result: `{ success: true }`；删除会话，幂等。同时删掉 `sessions.json` 里的对应记录，否则下次会被当成本地仍有效而自动恢复。
 
 ### 3.4 `connection/action`
 
