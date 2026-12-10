@@ -2225,6 +2225,12 @@
   }
 
   function fsBrowseKeys(e) {
+    // 这个监听器挂在 document 捕获阶段，会早于内联输入框自己的 keydown 处理。
+    // 输入框里按 Esc 只是「取消这次重命名/新建」，不该把整个文件浏览器关掉；
+    // 同理在输入框里按 Backspace 是删字符，不该当成「返回上级」。交给输入框自己处理。
+    const target = e.target;
+    const inInlineInput = target && target.classList && target.classList.contains("fs-inline-input");
+    if (inInlineInput) return;
     if (e.key === "Escape") { e.stopPropagation(); if (dom.menuRoot.hidden === false) hideMenu(); else closeFsBrowser(); }
     else if ((e.key === "Backspace") && dom.modalRoot.hidden === false) { e.preventDefault(); fsGoUp(); }
   }
