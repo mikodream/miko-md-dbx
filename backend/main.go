@@ -372,6 +372,7 @@ func newServer() *server {
 		"notes/importFolder": s.notesImportFolder,
 		"notes/readAsset":    s.notesReadAsset,
 		"notes/exportNote":   s.notesExportNote,
+		"notes/revealInFolder": s.notesRevealInFolder,
 
 		"notes/backupBegin":   s.notesBackupBegin,
 		"notes/backupRead":    s.notesBackupRead,

@@ -10,14 +10,23 @@
 import jsdomPkg from "jsdom";
 const { JSDOM, VirtualConsole } = jsdomPkg;
 import { spawn } from "node:child_process";
-import { mkdtempSync, writeFileSync, mkdirSync, readFileSync, existsSync, rmSync, readdirSync } from "node:fs";
+import { mkdtempSync, writeFileSync, mkdirSync, readFileSync, existsSync, rmSync, readdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
 
 const PROJECT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const BIN = process.env.MIKO_BIN || path.join(PROJECT, "bin/miko-md-notes");
+// Windows 上 bin/miko-md-notes 会被 explorer 补成 .exe，若两者并存会静默跑到旧的那个；
+// 明确优先挑存在的可执行文件。
+const BIN = process.env.MIKO_BIN || (() => {
+  const base = path.join(PROJECT, "bin", "miko-md-notes");
+  const cands = [base, base + ".exe"];
+  const existed = cands.filter((p) => existsSync(p));
+  if (!existed.length) return base;
+  // 都有时取修改时间更新的那个
+  return existed.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
+})();
 const UI = path.join(PROJECT, "ui");
 const MANIFEST = JSON.parse(readFileSync(path.join(PROJECT, "manifest.json"), "utf8"));
 const PLUGIN_ID = MANIFEST.id, PLUGIN_VERSION = MANIFEST.version;

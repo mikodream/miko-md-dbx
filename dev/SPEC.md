@@ -214,6 +214,19 @@ result: `{ path, contentType, dataBase64, truncated, size }`
 params: `{ connectionId, path }`
 result: `{ name, contentType: "text/markdown; charset=utf-8", dataBase64, size }`（>8 MiB → `PAYLOAD_TOO_LARGE`）
 
+### 4.17 `notes/revealInFolder`
+
+params: `{ connectionId, path }`
+result: `{ path, dir, abs }`
+
+在系统文件管理器里打开该笔记/文件夹所在目录并选中它。路径经 `absPath` 做词法+符号链接双重包含检查，**只允许 vault 内的路径**（越界 → `PATH_OUTSIDE_VAULT`）；不存在 → `NOT_FOUND`。
+
+平台分支（`openInFileManager`）：Windows `explorer /select,<file>`（目录直接 `explorer <dir>`，成功返回码是 1，只看 `Start()` 错误）；macOS `open -R`；其余 `xdg-open`。唤起失败 → `UNSUPPORTED`。
+
+UI 侧 `actionRevealInFolder` **优先后端**（能选中文件），仅在 `UNSUPPORTED` / `NOT_FOUND` / `METHOD_NOT_FOUND` 时退回宿主 `openFilesystem` 打开库根——旧 sidecar 没有这个方法，退到宿主至少能打开笔记库。
+
+> 构建提醒：Windows 上 `bin/miko-md-notes` 与 `bin/miko-md-notes.exe` 并存时，执行无后缀路径会静默跑到同名 `.exe`（可能正是旧版本），表现为「构建成功但新 RPC 报 METHOD_NOT_FOUND」。产物统一输出为 `miko-md-notes.exe`；`dev/ui-test*.mjs` 已改成挑两者中 mtime 更新的那个。
+
 ## 5. 备份与恢复（zip，流式分块）
 
 备份产物是一个 zip，解压后回到笔记库结构（含 `_assets`）。**备份文件本身写进 Sidecar 的数据目录**（`DBX_PLUGIN_DATA_DIR`，未设置时用 `os.TempDir()`），不污染笔记库。

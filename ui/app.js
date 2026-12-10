@@ -23,7 +23,7 @@
       deleteTitle: "删除", deletePermanent: "永久删除（不进 .trash）", renameTitle: "重命名", renameLabel: "新名称",
       newFolderTitle: "新建文件夹", newFolderLabel: "文件夹名称", newNoteTitle: "新建笔记", newNoteLabel: "笔记标题",
       deleteNoteBody: "笔记“{name}”将被删除。", deleteDirBody: "文件夹“{name}”及其内容将被删除。",
-      menuOpen: "打开", menuRename: "重命名", menuDelete: "删除", menuExport: "导出为文件", menuCopyPath: "复制路径",
+      menuOpen: "打开", menuRename: "重命名", menuDelete: "删除", menuExport: "导出为文件", menuCopyPath: "复制路径", menuReveal: "打开所在文件夹",
       menuNewNote: "在这里新建笔记", menuNewFolder: "在这里新建文件夹", menuCollapse: "折叠", menuExpand: "展开",
       conflictTitle: "磁盘上的文件已变化", conflictSaveTitle: "保存冲突：文件已被外部修改", conflictDeleted: "这篇笔记已从磁盘上删除或重命名。",
       conflictReload: "重新加载", conflictKeep: "保留我的修改", importFolderTitle: "导入文件夹", importFolderLabel: "文件夹绝对路径",
@@ -56,7 +56,7 @@
       deleteTitle: "Delete", deletePermanent: "Delete permanently (skip .trash)", renameTitle: "Rename", renameLabel: "New name",
       newFolderTitle: "New folder", newFolderLabel: "Folder name", newNoteTitle: "New note", newNoteLabel: "Note title",
       deleteNoteBody: "The note “{name}” will be deleted.", deleteDirBody: "The folder “{name}” and its contents will be deleted.",
-      menuOpen: "Open", menuRename: "Rename", menuDelete: "Delete", menuExport: "Export as file", menuCopyPath: "Copy path",
+      menuOpen: "Open", menuRename: "Rename", menuDelete: "Delete", menuExport: "Export as file", menuCopyPath: "Copy path", menuReveal: "Open containing folder",
       menuNewNote: "New note here", menuNewFolder: "New folder here", menuCollapse: "Collapse", menuExpand: "Expand",
       conflictTitle: "The file changed on disk", conflictSaveTitle: "Save conflict: file changed on disk", conflictDeleted: "This note was deleted or renamed on disk.",
       conflictReload: "Reload", conflictKeep: "Keep my changes", importFolderTitle: "Import folder", importFolderLabel: "Absolute folder path",
@@ -2018,6 +2018,23 @@
     }
   }
 
+  // 打开所在文件夹：优先后端直接在系统文件管理器里定位（能选中文件），
+  // 后端不可用（旧 sidecar / 受限环境）时退回宿主的文件浏览器入口。
+  async function actionRevealInFolder(path) {
+    const p = String(path || "");
+    if (!p) { toast(t("errors").PATH_INVALID, "error"); return; }
+    try {
+      await call("notes/revealInFolder", { path: p });
+      return;
+    } catch (e) {
+      const info = errInfo(e);
+      const fallback = info.code === "UNSUPPORTED" || info.code === "NOT_FOUND" || info.code === "METHOD_NOT_FOUND";
+      // 只有后端明确说做不了才退到宿主入口；其余错误照常报出来
+      if (!fallback) { reportError(info); return; }
+    }
+    await actionOpenFs();
+  }
+
   function insertMarkdown(markdown) {
     if (S.viewMode === "edit" && dom.wysiwyg) insertLiveMarkdown(markdown);
     else insertText(markdown);
@@ -2604,6 +2621,11 @@
     if (!isRoot) items.push({ sep: true }, { label: d.menuRename, action: () => actionRename(node) },
       { label: d.menuDelete, danger: true, action: () => actionDelete(node) }, { sep: true });
     items.push({ label: d.menuCopyPath, action: () => copyText(node.path || "/") });
+    // 文件/文件夹都能定位；根目录就是库本身，走「文件浏览器」
+    items.push({
+      label: d.menuReveal, icon: "openExternal",
+      action: () => (isRoot ? actionOpenFs() : actionRevealInFolder(node.path))
+    });
     if (isDir && !isRoot) items.push({
       label: S.collapsed.has(node.path) ? d.menuExpand : d.menuCollapse,
       action: () => {

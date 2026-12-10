@@ -2,7 +2,7 @@
 import jsdomPkg from "jsdom";
 const { JSDOM, VirtualConsole } = jsdomPkg;
 import { spawn } from "node:child_process";
-import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
+import { mkdtempSync, writeFileSync, mkdirSync, rmSync, existsSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,7 +10,13 @@ import { createInterface } from "node:readline";
 import { readFileSync as readManifest } from "node:fs";
 
 const PROJECT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const BIN = process.env.MIKO_BIN || path.join(PROJECT, "bin/miko-md-notes");
+// Windows 上 .exe 与无后缀同名文件并存时，优先取修改时间更新的那个（否则会静默跑到旧版本）
+const BIN = process.env.MIKO_BIN || (() => {
+  const base = path.join(PROJECT, "bin", "miko-md-notes");
+  const cands = [base, base + ".exe"].filter((p) => existsSync(p));
+  if (!cands.length) return base;
+  return cands.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
+})();
 const UI = path.join(PROJECT, "ui");
 const MANIFEST = JSON.parse(readManifest(path.join(PROJECT, "manifest.json"), "utf8"));
 const PLUGIN_ID = MANIFEST.id, PLUGIN_VERSION = MANIFEST.version;

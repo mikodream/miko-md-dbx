@@ -8,8 +8,10 @@ import (
 	"math"
 	"net/url"
 	"os"
+	"os/exec"
 	slashpath "path"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -1361,8 +1363,70 @@ func (s *server) notesExportNote(p rawParams) (any, *rpcError) {
 	}, nil
 }
 
-// ------------------------------------------------------------- filesystem ---
+// notes/revealInFolder 在系统文件管理器里打开笔记所在目录并选中该文件。
+// 只允许打开 vault 内的路径（absPath 已做词法+符号链接双重包含检查）。
+// 返回目标绝对路径，UI 拿它做兜底提示。
+func (s *server) notesRevealInFolder(p rawParams) (any, *rpcError) {
+	v, rerr := s.session(p.str("connectionId"))
+	if rerr != nil {
+		return nil, rerr
+	}
+	rel := strings.TrimSpace(p.str("path"))
+	if rel == "" {
+		return nil, errParams("PATH_INVALID", "缺少 path")
+	}
+	abs, clean, perr := v.absPath(rel)
+	if perr != nil {
+		return nil, perr
+	}
+	info, serr := os.Stat(abs)
+	if serr != nil {
+		return nil, errRuntime("NOT_FOUND", "路径不存在: "+displayPath(clean))
+	}
+	// 目录就打开它自己，文件则打开父目录并选中文件
+	dir, target := abs, abs
+	if !info.IsDir() {
+		dir = filepath.Dir(abs)
+	}
+	if err := openInFileManager(dir, target); err != nil {
+		return nil, errRuntime("UNSUPPORTED", "无法唤起文件管理器: "+err.Error())
+	}
+	return map[string]any{
+		"path": clean,
+		"dir":  dir,
+		"abs":  abs,
+	}, nil
+}
 
+// openInFileManager 按平台唤起系统文件管理器。target 为空时只打开 dir。
+func openInFileManager(dir, target string) error {
+	switch runtime.GOOS {
+	case "windows":
+		// explorer 成功时返回码是 1，只有启动失败才是真错误
+		var args []string
+		if target != "" && target != dir {
+			args = []string{"/select,", target}
+		} else {
+			args = []string{dir}
+		}
+		cmd := exec.Command("explorer", args...)
+		if err := cmd.Start(); err != nil {
+			return err
+		}
+		_ = cmd.Process.Release()
+		return nil
+	case "darwin":
+		args := []string{dir}
+		if target != "" && target != dir {
+			args = []string{"-R", target}
+		}
+		return exec.Command("open", args...).Start()
+	default:
+		return exec.Command("xdg-open", dir).Start()
+	}
+}
+
+// ------------------------------------------------------------- filesystem ---
 type fsEntry struct {
 	Name        string `json:"name"`
 	URI         string `json:"uri"`
