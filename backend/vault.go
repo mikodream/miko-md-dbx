@@ -1428,16 +1428,29 @@ func openInFileManager(dir, target string) error {
 
 // ------------------------------------------------------------- filesystem ---
 // 注意：filesystem/* 的返回是给**宿主**解码的（Rust serde），不是给我们自己的 UI 用。
-// 宿主的 PluginFilesystemEntry 把 size / modifiedAt 声明为字符串，这里若输出 number，
-// 宿主会报 `invalid type: number, expected a string` 并让整个文件浏览器打不开。
-// 我们自己的 UI 走 notes/* 契约（那里 modifiedAt 才是 number），两套不要混。
+// 宿主的 PluginFilesystemEntry 里 size / modifiedAt 是 **u64**（JSON number，非负整数）。
+// 输出成字符串会报 `invalid type: string "410", expected u64`，文件浏览器直接打不开。
+// 我们自己的 notes/* 契约（listEntry）里这两个字段也是 number，但不能因为同名就合并结构体。
 type fsEntry struct {
-	Name        string `json:"name"`
-	URI         string `json:"uri"`
-	Kind        string `json:"kind"`
-	Size        string `json:"size,omitempty"`
-	ModifiedAt  string `json:"modifiedAt,omitempty"`
-	ContentType string `json:"contentType,omitempty"`
+	Name        string  `json:"name"`
+	URI         string  `json:"uri"`
+	Kind        string  `json:"kind"`
+	Size        *uint64 `json:"size,omitempty"`
+	ModifiedAt  *uint64 `json:"modifiedAt,omitempty"`
+	ContentType string  `json:"contentType,omitempty"`
+}
+
+// u64Pair 把文件大小与修改时间转成宿主契约要的 u64。
+// 两者理论上是非负的，但时间戳在极端情况下可能为负（1970 之前），与文件系统
+// 报的负 size 一样会让 serde 拒收，这里统一钳到 0，宁可显示 0 也不让整个列表打不开。
+func u64Pair(info os.FileInfo) (uint64, uint64) {
+	clamp := func(v int64) uint64 {
+		if v < 0 {
+			return 0
+		}
+		return uint64(v)
+	}
+	return clamp(info.Size()), clamp(info.ModTime().UnixMilli())
 }
 
 // vaultURI renders mdnotes://vault/<rel> with percent-encoding.
@@ -1507,8 +1520,9 @@ func fsEntryFrom(rel string, e fs.DirEntry) fsEntry {
 		return entry
 	}
 	if entry.Kind != "directory" {
-		entry.Size = strconv.FormatInt(info.Size(), 10)
-		entry.ModifiedAt = strconv.FormatInt(info.ModTime().UnixMilli(), 10)
+		size, modified := u64Pair(info)
+		entry.Size = &size
+		entry.ModifiedAt = &modified
 	}
 	if entry.Kind == "file" || entry.Kind == "other" {
 		entry.ContentType = contentTypeForName(e.Name())
@@ -1541,8 +1555,9 @@ func (v *Vault) fsEntryFor(rel string) (fsEntry, *rpcError) {
 		entry.Kind = "other"
 	}
 	if entry.Kind != "directory" {
-		entry.Size = strconv.FormatInt(info.Size(), 10)
-		entry.ModifiedAt = strconv.FormatInt(info.ModTime().UnixMilli(), 10)
+		size, modified := u64Pair(info)
+		entry.Size = &size
+		entry.ModifiedAt = &modified
 	}
 	if entry.Kind == "file" || entry.Kind == "other" {
 		entry.ContentType = contentTypeForName(name)
