@@ -622,7 +622,8 @@ try {
   ok("新建文件夹走行内输入行", !!newDirInput, String(!!newDirInput));
   if (newDirInput) {
     newDirInput.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    await sleep(150);
+    // Esc 走 fsInlineInput.finish(false) → 异步 renderFsBrowser，等输入行真正收起
+    await waitFor(() => !doc.querySelector(".fs-inline-input"), "Esc 收起新建输入行", 6000);
     ok("Esc 取消新建文件夹不落盘", !doc.querySelector(".fs-inline-input") && !existsSync(path.join(vault, "工作", "临时目录")),
       String(existsSync(path.join(vault, "工作", "临时目录"))));
   }
@@ -644,9 +645,11 @@ try {
       // 进入「工作」再粘到当前目录＝粘到自己里，产品应忽略（清剪贴板/按钮禁用），不报错
       const workRowPaste = fsRows().find((r) => r.querySelector(".fs-name")?.textContent === "工作");
       if (workRowPaste) workRowPaste.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-      await waitFor(() => fsCrumb() === "/工作", "进入工作准备粘贴", 6000);
+      // 等面包屑切换且「工作」原有内容（深层/）重新渲染出来，别在列表 loading 时断言
+      await waitFor(() => fsCrumb() === "/工作" && fsNames().includes("深层"), "进入工作且列表就绪", 6000);
       const pasteDisabled = fsAct("paste")?.disabled;
-      ok("粘贴到自身目录被忽略（剪贴板清空或按钮禁用）", pasteDisabled || fsNames().length > 0, String(pasteDisabled));
+      ok("粘贴到自身目录被忽略（剪贴板清空或按钮禁用）", pasteDisabled || fsNames().includes("深层"),
+        "pasteDisabled=" + pasteDisabled + " names=" + JSON.stringify(fsNames()));
     }
   }
 
@@ -656,11 +659,11 @@ try {
   const blankMenu = menuItems().map((b) => b.textContent);
   ok("空白右键含新建文件夹/刷新", /新建文件夹|New folder/.test(blankMenu.join(" ")) && /刷新|Refresh/.test(blankMenu.join(" ")),
     blankMenu.join(" | "));
-  document.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  doc.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   await sleep(60);
 
   // Esc 关闭文件浏览器
-  document.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  doc.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   await sleep(60);
   ok("Esc 关闭文件浏览器", $("#modal-root").hidden !== false);
 
