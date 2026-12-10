@@ -318,6 +318,14 @@ body { overflow: hidden; }
 .tree-row.is-current, .hit-row.is-current { background: color-mix(in srgb, var(--md-primary) 16%, transparent); }
 .tree-row.is-muted { color: var(--md-muted-fg); }
 .tree-row .label, .hit-row .label { overflow: hidden; text-overflow: ellipsis; }
+/* 树内联编辑：新建 / 重命名直接在行里改，不再弹对话框 */
+.tree-row.is-editing { background: var(--md-hover); }
+.tree-inline-input {
+  flex: 1 1 auto; min-width: 0; height: 22px; padding: 0 6px;
+  border: 1px solid var(--md-primary); border-radius: var(--md-radius-sm);
+  background: var(--md-bg); color: var(--md-fg);
+  font-family: var(--md-sans); font-size: 12px; line-height: 20px; outline: none;
+}
 .tree-kids { margin-left: 12px; border-left: 1px dashed var(--md-border); padding-left: 2px; }
 /* DBX 风格折角箭头：默认朝右，展开时转 90°；文件行留同宽占位以对齐标签 */
 .twisty {
@@ -642,6 +650,47 @@ p:first-child, h1:first-child, h2:first-child { margin-top: 0; }
 .modal-input:focus { border-color: var(--md-primary); }
 .modal-check { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; font-size: 12px; cursor: pointer; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+
+/* ── 文件浏览器（走 filesystem/* 协议，不依赖宿主入口） ── */
+.fs-card { width: min(560px, 100%); display: flex; flex-direction: column; max-height: min(520px, 80vh); }
+.fs-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 8px; }
+.fs-head .modal-title { margin: 0; white-space: nowrap; }
+.fs-crumb { flex: 1 1 auto; min-width: 0; }
+.fs-crumb-path {
+  font-family: var(--md-mono, ui-monospace, monospace); font-size: 11px; color: var(--md-muted-fg);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.fs-toolbar { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
+.fs-toolbar .grow { flex: 1 1 auto; }
+.fs-act {
+  width: 26px; height: 26px; padding: 0; display: grid; place-items: center;
+  border: 1px solid transparent; border-radius: var(--md-radius-sm);
+  background: transparent; color: var(--md-muted-fg); cursor: pointer;
+}
+.fs-act:hover:not(:disabled) { background: var(--md-bg); color: var(--md-fg); border-color: var(--md-border); }
+.fs-act:disabled { opacity: 0.4; cursor: default; }
+.fs-act-ico { width: 15px; height: 15px; }
+.fs-list { flex: 1 1 auto; min-height: 160px; border: 1px solid var(--md-border); border-radius: var(--md-radius-sm); overflow: auto; }
+.fs-row {
+  display: grid; grid-template-columns: 18px 1fr auto auto; gap: 10px; align-items: center;
+  padding: 6px 10px; font-size: 12px; cursor: pointer; border-bottom: 1px solid var(--md-border);
+}
+.fs-row:last-child { border-bottom: 0; }
+.fs-row:hover { background: var(--md-bg); }
+.fs-ico { color: var(--md-muted-fg); text-align: center; }
+.fs-row.is-dir .fs-ico { color: var(--md-primary); }
+.fs-row.is-dir .fs-name { font-weight: 600; }
+.fs-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 文件浏览器内联编辑：重命名 / 新建文件夹直接在行里改 */
+.fs-inline-input {
+  flex: 1 1 auto; min-width: 0; width: 100%; height: 22px; padding: 0 6px;
+  border: 1px solid var(--md-primary); border-radius: var(--md-radius-sm);
+  background: var(--md-bg); color: var(--md-fg);
+  font-family: var(--md-sans); font-size: 12px; line-height: 20px; outline: none;
+}
+.fs-meta { font-size: 11px; color: var(--md-muted-fg); white-space: nowrap; }
+.fs-empty { padding: 24px 12px; text-align: center; font-size: 12px; color: var(--md-muted-fg); }
+.fs-empty.is-error { color: var(--md-danger, #dc2626); }
 
 /* ── 全局搜索模态框（Ctrl/⌘ + K） ─────────────────────── */
 .search-modal { position: fixed; inset: 0; z-index: 95; }

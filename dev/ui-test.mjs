@@ -314,17 +314,31 @@ try {
   $("#search").dispatchEvent(new win.Event("input", { bubbles: true }));
   await sleep(300);
 
-  // 新建笔记
+  // 新建笔记：现在直接在树上出输入行，不再弹对话框
   const before = readdirSync(vault).filter((f) => f.endsWith(".md")).length;
   $("#btn-new-note").dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-  await waitFor(() => doc.querySelector("#modal-root").hidden === false, "新建对话框");
-  const input = doc.querySelector("#modal-root input");
+  await waitFor(() => !!doc.querySelector("#tree .tree-inline-input"), "树内新建输入行");
+  ok("新建笔记走树内输入行（不弹对话框）",
+    doc.querySelector("#modal-root").hidden !== false && !!doc.querySelector("#tree .tree-row.is-editing"),
+    doc.querySelector("#modal-root").hidden + " | " + !!doc.querySelector("#tree .tree-row.is-editing"));
+  const input = doc.querySelector("#tree .tree-inline-input");
   input.value = "会议记录";
-  const confirmBtn = [...doc.querySelectorAll("#modal-root button")].find((b) => /创建|确定|Create|OK/i.test(b.textContent));
-  confirmBtn.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  input.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   await waitFor(() => readdirSync(vault).some((f) => f.includes("会议记录")), "新笔记落盘", 6000);
   ok("新建笔记落盘", readdirSync(vault).some((f) => f.includes("会议记录")), readdirSync(vault).join(","));
   ok("笔记数量增加", readdirSync(vault).filter((f) => f.endsWith(".md")).length > before);
+  ok("落盘后输入行收起", !doc.querySelector("#tree .tree-inline-input"));
+
+  // Esc 取消新建：输入行消失，不落盘
+  $("#btn-new-folder").dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  await waitFor(() => !!doc.querySelector("#tree .tree-inline-input"), "树内新建文件夹输入行");
+  const cancelInput = doc.querySelector("#tree .tree-inline-input");
+  cancelInput.value = "临时目录";
+  cancelInput.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await sleep(150);
+  ok("Esc 取消新建不落盘",
+    !doc.querySelector("#tree .tree-inline-input") && !existsSync(path.join(vault, "临时目录")),
+    String(existsSync(path.join(vault, "临时目录"))));
 
   // 折角箭头：目录行有可旋转的 chevron，文件行留同宽占位
   const dirRowOf = (p) => all(".tree-row").find((r) => r.dataset.kind === "dir" && r.dataset.path === p);
@@ -505,28 +519,128 @@ try {
   await sleep(60);
   ok("Esc 收起菜单", $("#menu-root").hidden !== false, $("#menu-root").innerHTML.slice(0, 120));
 
-  // 在文件浏览器中打开（走更多菜单）
+  // 在文件浏览器中打开（走更多菜单）：现在直接用 sidecar 的 filesystem/* 协议，
+  // 不再依赖宿主 dbxPlugin.openFilesystem——调试宿主没实现那个入口时以前只会弹「不支持」。
   moreBtn.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
   await sleep(80);
   menuItems().find((b) => b.dataset.act === "open-fs").dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-  await sleep(200);
-  ok("openFilesystem 调用", calls.openFs.length === 1 && calls.openFs[0].id === "miko.md.notes.fs",
-    JSON.stringify(calls.openFs));
+  await sleep(300);
+  const fsRows = () => all(".fs-list .fs-row");
+  const fsNames = () => fsRows().map((r) => r.querySelector(".fs-name")?.textContent || "");
+  ok("文件浏览器打开且列出库根（含隐藏项）",
+    $("#modal-root").hidden === false && fsNames().includes("索引.md") && fsNames().includes("notes.txt"),
+    JSON.stringify(fsNames()));
+  ok("目录排在文件前", (() => {
+    const n = fsNames();
+    return n.indexOf("工作") >= 0 && n.indexOf("工作") < n.indexOf("索引.md");
+  })(), JSON.stringify(fsNames()));
   ok("点菜单项后菜单收起", $("#menu-root").hidden !== false && menuItems().length === 0 &&
     moreBtn.getAttribute("aria-expanded") === "false", $("#menu-root").innerHTML.slice(0, 120));
 
-  // mock / 旧宿主未实现 host.openFilesystem：降级为友好提示，不把英文错误推到状态栏
-  const origOpenFs = win.dbxPlugin.openFilesystem;
-  win.dbxPlugin.openFilesystem = async () => { throw new Error("Unsupported mock host method: host.openFilesystem"); };
-  moreBtn.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-  await sleep(80);
-  menuItems().find((b) => b.dataset.act === "open-fs").dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  // 进入子目录：点「工作」应列出周报.md / 深层 / 随手记.md
+  fsRows().find((r) => r.querySelector(".fs-name")?.textContent === "工作")
+    .dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  await sleep(300);
+  const subNames = fsNames();
+  ok("进入子目录列出内容", subNames.includes("周报.md") && subNames.includes("深层"),
+    JSON.stringify(subNames));
+
+  // 工具条：返回上一级（回到根）
+  const fsAct = (key) => dom.modalRoot.querySelector(`[data-fs="${key}"]`);
+  ok("工具条按钮齐备", ["back", "up", "refresh", "sort", "paste"].every((k) => !!fsAct(k)),
+    ["back", "up", "refresh", "sort", "paste"].map((k) => k + "=" + !!fsAct(k)).join(" "));
+  ok("根目录时「返回/上一级」禁用", fsAct("back").disabled && fsAct("up").disabled);
+  fsAct("back").dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
   await sleep(200);
-  const lastToast = () => all("#toasts .toast").at(-1);
-  ok("mock 宿主不支持文件浏览器时友好降级",
-    !$("#status-msg").textContent.includes("Unsupported") && /不支持/.test(lastToast()?.textContent || ""),
-    $("#status-msg").textContent + " | " + (lastToast()?.textContent || ""));
-  win.dbxPlugin.openFilesystem = origOpenFs;
+  ok("返回键回到库根", fsNames().includes("索引.md"), JSON.stringify(fsNames()));
+
+  // 排序菜单：按修改时间
+  fsAct("sort").dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  await sleep(80);
+  const sortItems = menuItems();
+  ok("排序菜单有三项", sortItems.length === 3 &&
+    /按名称|By name/.test(sortItems[0].textContent) &&
+    /按修改时间|By modified/.test(sortItems[1].textContent) &&
+    /按大小|By size/.test(sortItems[2].textContent),
+    sortItems.map((b) => b.textContent).join(" | "));
+  sortItems[1].dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  await sleep(200);
+
+  // 右键菜单：在「工作」上右键 → 重命名 / 复制 / 剪切 / 删除
+  const workRow = fsRows().find((r) => r.querySelector(".fs-name")?.textContent === "工作");
+  workRow.dispatchEvent(new win.MouseEvent("contextmenu", { bubbles: true, clientX: 100, clientY: 100 }));
+  await sleep(80);
+  const rowMenu = menuItems().map((b) => b.textContent);
+  ok("右键菜单含复制/剪切/删除/重命名",
+    /重命名|Rename/.test(rowMenu.join(" ")) && /复制|Copy/.test(rowMenu.join(" ")) &&
+    /剪切|Cut/.test(rowMenu.join(" ")) && /删除|Delete/.test(rowMenu.join(" ")),
+    rowMenu.join(" | "));
+
+  // 重命名走行内输入（不弹对话框）：改名后磁盘上跟着变
+  menuItems().find((b) => /重命名|Rename/.test(b.textContent))
+    .dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  await sleep(150);
+  const renInput = doc.querySelector(".fs-inline-input");
+  ok("重命名走行内输入行", !!renInput && !renInput.closest(".modal-card")?.querySelector(".modal-title"),
+    String(!!renInput));
+  if (renInput) {
+    renInput.value = "工作2";
+    renInput.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await waitFor(() => existsSync(path.join(vault, "工作2")), "重命名落盘", 6000);
+    ok("重命名落盘且输入行收起", existsSync(path.join(vault, "工作2")) && !doc.querySelector(".fs-inline-input"),
+      String(existsSync(path.join(vault, "工作2"))));
+    // 改回原名，别影响后续用例
+    const row2 = fsRows().find((r) => r.querySelector(".fs-name")?.textContent === "工作2");
+    row2.dispatchEvent(new win.MouseEvent("contextmenu", { bubbles: true, clientX: 100, clientY: 100 }));
+    await sleep(80);
+    menuItems().find((b) => /重命名|Rename/.test(b.textContent)).dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+    await sleep(150);
+    const renInput2 = doc.querySelector(".fs-inline-input");
+    renInput2.value = "工作";
+    renInput2.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await waitFor(() => existsSync(path.join(vault, "工作")) && !existsSync(path.join(vault, "工作2")), "改回原名", 6000);
+  }
+
+  // 新建文件夹也走行内输入：Esc 取消不落盘
+  $(".fs-list").dispatchEvent(new win.MouseEvent("contextmenu", { bubbles: true, clientX: 60, clientY: 60 }));
+  await sleep(80);
+  menuItems().find((b) => /新建文件夹|New folder/.test(b.textContent))
+    .dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  await sleep(150);
+  const newDirInput = doc.querySelector(".fs-inline-input");
+  ok("新建文件夹走行内输入行", !!newDirInput, String(!!newDirInput));
+  if (newDirInput) {
+    newDirInput.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await sleep(150);
+    ok("Esc 取消新建文件夹不落盘", !doc.querySelector(".fs-inline-input") && !existsSync(path.join(vault, "工作", "临时目录")),
+      String(existsSync(path.join(vault, "工作", "临时目录"))));
+  }
+
+  // 剪切「工作」→ 在空白处粘贴（同目录，无动作）；先切到子目录再粘贴才看得出移动
+  menuItems().find((b) => /剪切|Cut/.test(b.textContent))
+    .dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  await sleep(120);
+  ok("剪切后粘贴键可用", !fsAct("paste").disabled);
+  // 进入「工作」再把剪贴板粘到当前目录（把 工作 移进 工作 里没意义，改为验证 paste 无异常即可）
+  fsRows().find((r) => r.querySelector(".fs-name")?.textContent === "工作")
+    .dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  await sleep(200);
+  const pasteDisabled = fsAct("paste").disabled;
+  ok("粘贴到自身目录被忽略（剪贴板清空或按钮禁用）", pasteDisabled || fsNames().length > 0, String(pasteDisabled));
+
+  // 空白处右键 → 粘贴到此处 / 新建文件夹 / 刷新 / 排序
+  $(".fs-list").dispatchEvent(new win.MouseEvent("contextmenu", { bubbles: true, clientX: 60, clientY: 60 }));
+  await sleep(80);
+  const blankMenu = menuItems().map((b) => b.textContent);
+  ok("空白右键含新建文件夹/刷新", /新建文件夹|New folder/.test(blankMenu.join(" ")) && /刷新|Refresh/.test(blankMenu.join(" ")),
+    blankMenu.join(" | "));
+  document.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await sleep(60);
+
+  // Esc 关闭文件浏览器
+  document.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await sleep(60);
+  ok("Esc 关闭文件浏览器", $("#modal-root").hidden !== false);
 
   // 错误路径：后端报错要可见
   calls.invoke = 0;

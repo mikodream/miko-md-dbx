@@ -33,6 +33,11 @@
       restoreDone: "恢复完成：{restored} 个，跳过 {skipped} 个", cancelled: "已取消", importDone: "已导入 {n} 个文件",
       importSkipped: "跳过 {n} 个（不是 Markdown）", noNote: "先打开一篇笔记", saveFirst: "临时打开的文件先保存成笔记，再放图片", imageInserted: "已插入图片 {name}", imagePathLabel: "图片相对路径",
       fileTooLarge: "文件太大，单条消息放不下（上限约 5 MB）：{name}",
+      fsEmpty: "这个目录是空的", fsNewDir: "新建文件夹", fsNewDirTitle: "新建文件夹", fsNewDirLabel: "文件夹名称",
+      fsUp: "上一级", fsBack: "返回", fsRefresh: "刷新", fsSort: "排序", fsSortName: "按名称", fsSortTime: "按修改时间", fsSortSize: "按大小",
+      fsRename: "重命名", fsCopy: "复制", fsCut: "剪切", fsDelete: "删除", fsPaste: "粘贴", fsPasteHere: "粘贴到此处", fsNewFile: "新建笔记",
+      fsCopied: "已复制", fsCutDone: "已剪切", fsPasted: "已粘贴", fsMoved: "已移动", fsRenamed: "已重命名", fsDeleted: "已删除", fsDirCopiedSkip: "文件夹暂不支持复制，已跳过",
+      fsDeleteBody: "删除“{name}”？", fsDeletePermanent: "永久删除（不进回收站）",
       errors: { VAULT_NOT_FOUND: "笔记库目录不存在", VAULT_NOT_DIR: "笔记库路径不是目录", PATH_INVALID: "路径不合法",
         PATH_OUTSIDE_VAULT: "路径超出笔记库范围", NOT_FOUND: "找不到文件", ALREADY_EXISTS: "同名文件已存在",
         CONFLICT: "文件已被外部修改", NOT_A_NOTE: "不是 Markdown 笔记", NOT_A_DIR: "不是目录", IO_ERROR: "读写失败",
@@ -66,6 +71,11 @@
       restoreDone: "Restored {restored}, skipped {skipped}", cancelled: "Cancelled", importDone: "Imported {n} file(s)",
       importSkipped: "Skipped {n} file(s) (not Markdown)", noNote: "Open a note first", saveFirst: "Save the temporarily opened file as a note before dropping images", imageInserted: "Inserted image {name}", imagePathLabel: "Image relative path",
       fileTooLarge: "File too large for one message (about 5 MB max): {name}",
+      fsEmpty: "This folder is empty", fsNewDir: "New folder", fsNewDirTitle: "New folder", fsNewDirLabel: "Folder name",
+      fsUp: "Up", fsBack: "Back", fsRefresh: "Refresh", fsSort: "Sort", fsSortName: "By name", fsSortTime: "By modified time", fsSortSize: "By size",
+      fsRename: "Rename", fsCopy: "Copy", fsCut: "Cut", fsDelete: "Delete", fsPaste: "Paste", fsPasteHere: "Paste here", fsNewFile: "New note",
+      fsCopied: "Copied", fsCutDone: "Cut", fsPasted: "Pasted", fsMoved: "Moved", fsRenamed: "Renamed", fsDeleted: "Deleted", fsDirCopiedSkip: "Folder copy not supported yet, skipped",
+      fsDeleteBody: "Delete “{name}”?", fsDeletePermanent: "Delete permanently (skip trash)",
       errors: { VAULT_NOT_FOUND: "The vault folder does not exist", VAULT_NOT_DIR: "The vault path is not a folder", PATH_INVALID: "Invalid path",
         PATH_OUTSIDE_VAULT: "Path escapes the vault", NOT_FOUND: "File not found", ALREADY_EXISTS: "A file with that name already exists",
         CONFLICT: "The file changed on disk", NOT_A_NOTE: "Not a Markdown note", NOT_A_DIR: "Not a folder", IO_ERROR: "Read/write failed",
@@ -92,7 +102,9 @@
     searchModalHits: [], searchModalActive: 0, searchModalTimer: null, searchModalSeq: 0,
     saveState: "saved", saveTimer: null, savingHandle: null, previewTimer: null, cursor: new Map(), bannerAction: null,
     pane: "tree", previewToken: 0, liveToken: 0, liveRendering: false, liveComposing: false, liveRange: null, assets: new Map(), dragDepth: 0, lastError: "", drag: null, pd: null, dropHint: null, fileHint: null,
-    moveTarget: "", suppressClickUntil: 0, menuAnchor: null,
+    moveTarget: "", suppressClickUntil: 0, menuAnchor: null, menuOpenedAt: 0,
+    // 树内联编辑：mode "new" 在目录顶部插一条输入行，"rename" 原地把名字换成输入框
+    inlineEdit: null,   // { mode, kind, dir, name, inputEl, done }
     // 目录栏宽度与折叠态（按连接持久化，键 LAYOUT_KEY + connectionId）
     treeW: 268, treeCollapsed: false,
     // 外部变化轮询（AI 助手经 MCP 改盘、或别的进程改文件时，把变化同步进界面）
@@ -244,8 +256,11 @@
   /* ── 自制右键菜单 ── */
   // 菜单锚点按钮（如「更多」）在菜单开着时的 mousedown 不能被当成"关掉菜单"，
   // 否则再点一次按钮会先关后开，看着像点不动——交给 click 的开关逻辑处理。
+  // 右键同理：contextmenu 之前会先来一次 button=2 的 mousedown，刚开好的菜单会被
+  // menuOut 立刻关掉，表现为右键菜单闪一下就没了。用时间戳挡掉这次 mousedown。
   function menuOut(e) {
     if (S.menuAnchor && S.menuAnchor.contains(e.target)) return;
+    if (e.button === 2 && Date.now() - (S.menuOpenedAt || 0) < 400) return;
     if (!dom.menuRoot.contains(e.target)) hideMenu();
   }
   function menuKeys(e) { if (e.key === "Escape") { e.stopPropagation(); hideMenu(); } }
@@ -258,6 +273,7 @@
 
   function showMenu(x, y, items, anchor) {
     hideMenu();
+    S.menuOpenedAt = Date.now();
     const list = el("div", { class: "menu", role: "menu" });
     items.forEach((it) => {
       if (it.sep) return list.appendChild(el("div", { class: "menu-sep" }));
@@ -411,10 +427,64 @@
     if (!dom.tree) return;
     dom.tree.textContent = "";
     if (S.hits) return renderHits();
-    if (!S.tree.length) return dom.tree.appendChild(el("div", { class: "empty-hint", text: t("treeEmpty") }));
+    if (!S.tree.length && !(S.inlineEdit && S.inlineEdit.mode === "new" && !S.inlineEdit.dir)) {
+      if (!S.tree.length) return dom.tree.appendChild(el("div", { class: "empty-hint", text: t("treeEmpty") }));
+    }
     const frag = document.createDocumentFragment();
+    // 新建：在目标目录的子项最前面插一条输入行；目标就是根时插在整个树最前面
+    if (S.inlineEdit && S.inlineEdit.mode === "new") {
+      const ed = S.inlineEdit;
+      const parent = ed.dir ? findTreeNode(ed.dir) : null;
+      if (!ed.dir || parent) {
+        const inputRow = treeNewRow(ed);
+        if (!ed.dir) frag.appendChild(inputRow);
+        else insertNewRowInto(parent, inputRow);
+      }
+    }
     S.tree.forEach((n) => frag.appendChild(treeNode(n)));
     dom.tree.appendChild(frag);
+    if (S.inlineEdit) {
+      const input = dom.tree.querySelector(".tree-inline-input");
+      if (input) { input.focus(); input.select(); }
+    }
+  }
+
+  function findTreeNode(dir, list) {
+    for (const n of list || S.tree) {
+      if (n.path === dir) return n;
+      if (n.children) { const hit = findTreeNode(dir, n.children); if (hit) return hit; }
+    }
+    return null;
+  }
+
+  // 把输入行塞进目标目录的 kids 容器最前面；目录还没渲染出 kids（空目录）就先造一个
+  function insertNewRowInto(parent, inputRow) {
+    const rowEl = dom.tree.querySelector('.tree-row[data-path="' + cssEscape(parent.path) + '"]');
+    if (!rowEl) return;
+    const wrap = rowEl.parentElement;
+    let kids = wrap.querySelector(":scope > .tree-kids");
+    if (!kids || kids.classList.contains("empty-hint")) {
+      kids = el("div", { class: "tree-kids" });
+      wrap.appendChild(kids);
+    }
+    kids.insertBefore(inputRow, kids.firstChild);
+  }
+
+  function cssEscape(s) {
+    return (window.CSS && CSS.escape) ? CSS.escape(s) : String(s).replace(/["\\]/g, "\\$&");
+  }
+
+  function treeNewRow(ed) {
+    const isDir = ed.kind === "dir";
+    const row = el("div", {
+      class: "tree-row is-editing" + (isDir ? " is-dir" : " is-muted"),
+      dataset: { path: "\u0000new", kind: isDir ? "dir" : "file" }
+    }, [
+      el("span", { class: "twisty" }),
+      lineIcon(isDir ? "dir" : "note"),
+      treeInlineInput(isDir ? "dir" : "file", ed.initial, ed.commit, ed.cancel)
+    ]);
+    return el("div", {}, row);
   }
 
   // DBX 风格折角箭头：12px 线描 chevron，展开时旋转 90°
@@ -592,6 +662,36 @@
     exportIcon: {
       paths: ["M12 3v11"],
       polys: ["8 7 12 3 16 7", "4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"]
+    },
+
+    /* ── 文件浏览器工具条 / 右键菜单 ── */
+    // 返回上一级：左箭头
+    arrowBack: { polys: ["15 5 8 12 15 19"] },
+    // 上一级目录：上箭头 + 顶横线
+    arrowUp: { lines: [[12, 20, 12, 5]], polys: ["6 11 12 5 18 11"] },
+    // 排序：三条长短不一的横线
+    sort: { lines: [[4, 7, 20, 7], [4, 12, 14, 12], [4, 17, 8, 17]] },
+    // 复制：两层纸
+    copy: {
+      paths: ["M9 9h10v12H9z", "M5 15V3h10"]
+    },
+    // 剪切：剪刀（两个环 + 交叉刃）
+    cut: {
+      circles: [[6, 6, 2.4], [6, 18, 2.4]],
+      lines: [[8, 7.5, 20, 19], [8, 16.5, 20, 5]]
+    },
+    // 粘贴：剪贴板 + 纸
+    paste: {
+      paths: ["M9 4h6v3H9z", "M15 5h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h3"]
+    },
+    // 删除：垃圾桶
+    trash: {
+      lines: [[4, 7, 20, 7], [9.5, 7, 9.5, 4.5], [14.5, 7, 14.5, 4.5]],
+      paths: ["M6.5 7l1 13h9l1-13"]
+    },
+    // 重命名：铅笔
+    pencil: {
+      paths: ["M4 20h4L20 8l-4-4L4 16z"], lines: [[14.5, 5.5, 18.5, 9.5]]
     }
   };
 
@@ -627,6 +727,13 @@
       const c = document.createElementNS(SVG_NS, "circle");
       c.setAttribute("cx", g[0]); c.setAttribute("cy", g[1]); c.setAttribute("r", g[2] == null ? 1.5 : g[2]);
       c.setAttribute("fill", "currentColor"); c.setAttribute("stroke", "none");
+      svg.appendChild(c);
+    });
+    // circles：描边圆（剪刀的两个环），区别于实心 dots
+    (spec.circles || []).forEach((g) => {
+      const c = document.createElementNS(SVG_NS, "circle");
+      c.setAttribute("cx", g[0]); c.setAttribute("cy", g[1]); c.setAttribute("r", g[2] == null ? 2 : g[2]);
+      c.setAttribute("fill", "none");
       svg.appendChild(c);
     });
     return svg;
@@ -705,16 +812,51 @@
     });
   }
 
+  // 树内联编辑状态：新建 / 重命名都直接在树上改，不再弹对话框。
+  // "new" 由 renderTree 在目标目录插一条输入行；"rename" 原地把该行的名字换成输入框。
+  function treeEditMatches(node) {
+    const ed = S.inlineEdit;
+    return !!(ed && ed.mode === "rename" && node.path === ed.path);
+  }
+
+  function treeInlineInput(kind, initial, commit, cancel) {
+    const input = el("input", { class: "tree-inline-input", type: "text", value: initial, spellcheck: "false" });
+    input.setAttribute("aria-label", kind === "dir" ? t("newFolderLabel") : t("newNoteLabel"));
+    let settled = false;
+    const finish = async (save) => {
+      if (settled) return;
+      settled = true;
+      const value = input.value;
+      S.inlineEdit = null;
+      if (save) await commit(value);
+      else { if (cancel) cancel(); renderTree(); }
+    };
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); finish(true); }
+      else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); }
+      else if (e.key === "ArrowDown" || e.key === "ArrowUp") e.stopPropagation();   // 别让树的键盘导航抢焦点
+    });
+    input.addEventListener("blur", () => finish(true));
+    input.addEventListener("click", (e) => e.stopPropagation());
+    input.addEventListener("contextmenu", (e) => e.stopPropagation());
+    return input;
+  }
+
   function treeNode(node) {
     const isDir = node.kind === "dir", collapsed = isDir && S.collapsed.has(node.path);
+    const editing = treeEditMatches(node);
+    const label = editing
+      ? treeInlineInput(isDir ? "dir" : "file", S.inlineEdit.initial, S.inlineEdit.commit, S.inlineEdit.cancel)
+      : el("span", { class: "label", text: node.name });
     const row = el("div", {
       class: "tree-row" + (node.path === S.note.path ? " is-current" : "")
-        + (node.kind === "file" ? " is-muted" : "") + (isDir ? " is-dir" : "") + (isDir && !collapsed ? " is-open" : ""),
+        + (node.kind === "file" ? " is-muted" : "") + (isDir ? " is-dir" : "") + (isDir && !collapsed ? " is-open" : "")
+        + (editing ? " is-editing" : ""),
       dataset: { path: node.path, kind: node.kind }
     }, [
       isDir ? chevron(!collapsed) : el("span", { class: "twisty" }),
       lineIcon(isDir ? "dir" : "note"),
-      el("span", { class: "label", text: node.name }),
+      label,
       isDir && node.noteCount ? el("span", { class: "node-count", text: String(node.noteCount) }) : null
     ]);
     row.addEventListener("click", () => {
@@ -1726,43 +1868,69 @@
   };
 
   /* ── 新建 / 重命名 / 删除 ── */
+  // 新建 / 重命名都在树上原地改：beginTreeEdit 插入（新建）或激活（重命名）一条输入行，
+  // commit 回调拿到用户敲的名字再去走 RPC。取消（Esc / 空名）直接收起输入行，不落盘。
+  function beginTreeEdit(opts) {
+    const { mode, kind, dir = "", path = null, initial = "" } = opts;
+    S.inlineEdit = { mode, kind, dir, path, initial, commit: opts.commit };
+    if (mode === "new" && kind === "dir" && dir) S.collapsed.delete(dir);   // 要插进去的目录得是展开的
+    if (mode === "rename" && kind === "dir" && path) S.collapsed.delete(path);
+    if (S.hits) S.hits = null;
+    renderTree();
+    const input = dom.tree.querySelector(".tree-inline-input");
+    if (input) { input.focus(); input.select(); }
+  }
+
   async function actionNewNote(dir) {
-    const title = await askText(t("newNoteTitle"), t("newNoteLabel"), "");
-    if (title == null) return;
-    await flushSave();
-    try {
-      const res = await call("notes/create", { dir: dir == null ? S.currentDir : dir, title: title || undefined });
-      await refreshTree(); await openNote(res.path);
-      dom.editor.focus();
-    } catch (e) { /* 已提示 */ }
+    const target = dir == null ? S.currentDir : dir;
+    beginTreeEdit({
+      mode: "new", kind: "file", dir: target, initial: "",
+      commit: async (name) => {
+        await flushSave();
+        try {
+          const res = await call("notes/create", { dir: target, title: name || undefined });
+          await refreshTree(); await openNote(res.path);
+          dom.editor.focus();
+        } catch (e) { /* 已提示 */ }
+      }
+    });
   }
 
   async function actionNewFolder(dir) {
-    const name = await askText(t("newFolderTitle"), t("newFolderLabel"), "");
-    if (!name) return;
-    try {
-      await call("notes/mkdir", { dir: dir == null ? S.currentDir : dir, name });
-      await refreshTree();
-    } catch (e) { /* 已提示 */ }
+    const target = dir == null ? S.currentDir : dir;
+    beginTreeEdit({
+      mode: "new", kind: "dir", dir: target, initial: "",
+      commit: async (name) => {
+        if (!name) return;
+        try {
+          await call("notes/mkdir", { dir: target, name });
+          await refreshTree();
+        } catch (e) { /* 已提示 */ }
+      }
+    });
   }
 
   async function actionRename(node) {
-    const next = await askText(t("renameTitle"), t("renameLabel"), node.name);
-    if (!next || next === node.name) return;
-    await flushAllTabs();
-    try {
-      const res = await call("notes/rename", { path: node.path, newName: next });
-      const tab = S.tabs.find((tb) => tb.path === node.path);
-      await refreshTree();
-      if (!tab) return;
-      const oldPath = tab.path;
-      tab.path = res.path; tab.name = res.name || next;
-      const cursor = S.cursor.get(oldPath);
-      if (cursor) { S.cursor.delete(oldPath); S.cursor.set(res.path, cursor); }
-      if (tab === S.note) {
-        setTitleSafe(tab.name); rememberLast(tab.path); renderDocTitle(); renderStatus();
-      } else renderTabs();
-    } catch (e) { /* 已提示 */ }
+    beginTreeEdit({
+      mode: "rename", kind: node.kind === "dir" ? "dir" : "file", dir: dirname(node.path), path: node.path, initial: node.name,
+      commit: async (next) => {
+        if (!next || next === node.name) { renderTree(); return; }
+        await flushAllTabs();
+        try {
+          const res = await call("notes/rename", { path: node.path, newName: next });
+          const tab = S.tabs.find((tb) => tb.path === node.path);
+          await refreshTree();
+          if (!tab) return;
+          const oldPath = tab.path;
+          tab.path = res.path; tab.name = res.name || next;
+          const cursor = S.cursor.get(oldPath);
+          if (cursor) { S.cursor.delete(oldPath); S.cursor.set(res.path, cursor); }
+          if (tab === S.note) {
+            setTitleSafe(tab.name); rememberLast(tab.path); renderDocTitle(); renderStatus();
+          } else renderTabs();
+        } catch (e) { /* 已提示 */ }
+      }
+    });
   }
 
   async function actionDelete(node) {
@@ -2001,25 +2169,419 @@
     } catch (e) { reportError(errInfo(e)); }
   }
 
-  /* ── 文件浏览器 / 粘贴图片 ── */
-  async function actionOpenFs() {
-    const api = plugin();
-    if (!api || typeof api.openFilesystem !== "function") return toast(t("errors").UNSUPPORTED, "error");
-    try { await api.openFilesystem("miko.md.notes.fs", { connectionId: S.connectionId }); }
-    catch (e) {
-      const info = errInfo(e);
-      // mock / 旧宿主未实现文件系统入口：只给一句友好提示，不把英文原始错误写进状态栏
-      if (info.code === "UNSUPPORTED") {
-        S.lastError = ""; renderStatus();
-        toast(t("errors").UNSUPPORTED, "error");
-        return;
-      }
-      reportError(info);
+  /* ── 文件浏览器 ── */
+  // 直接走 sidecar 的 filesystem/* 协议（见 dev/SPEC.md §6），不再依赖宿主的
+  // dbxPlugin.openFilesystem——调试宿主没实现那个入口，以前点开只会弹「不支持」。
+  // 协议本身和宿主文件管理器是同一条 RPC 通道，所以任何宿主里都能用。
+  const FS_PROVIDER = "miko.md.notes.fs";
+  let fsBrowseDir = "";      // 当前浏览的库内相对目录（"" = 根）
+  let fsHistory = [];        // 返回键的历史栈：每项是离开前的目录
+  let fsSort = "name";       // name | time | size
+  let fsClipboard = null;    // { mode: "copy"|"cut", dir, name, kind }
+  let fsEntries = [];        // 当前目录排好序的条目，供 fsUniqueName 查重
+  let fsEditingName = null;  // 正在内联重命名的条目名（替换那一行的名字为输入框）
+  let fsInserting = false;   // 正在新建文件夹（列表顶部插一条输入行）
+
+  const fsEntryURI = (rel) => "mdnotes://vault/" + encodeURI(rel);
+  const fsJoinDir = (dir, name) => (dir ? dir + "/" : "") + name;
+  const fsParentDir = (rel) => { const i = rel.lastIndexOf("/"); return i < 0 ? "" : rel.slice(0, i); };
+
+  async function fsListDir(rel) {
+    const res = await call("filesystem/list", { providerId: FS_PROVIDER, uri: fsEntryURI(rel) });
+    return res.entries || [];
+  }
+
+  function fsFormatSize(bytes) {
+    const n = Number(bytes || 0);
+    if (n < 1024) return n + " B";
+    if (n < 1048576) return (n / 1024).toFixed(1) + " KB";
+    return (n / 1048576).toFixed(1) + " MB";
+  }
+  function fsFormatTime(ms) {
+    const n = Number(ms || 0);
+    if (!n) return "";
+    try { return new Date(n).toLocaleString(); } catch (e) { return ""; }
+  }
+
+  // 碰到同名目标时自动加序号：a.md → a(2).md。查重针对当前浏览目录 fsEntries（粘贴目标
+  // 就是它），纯装饰不覆盖已有文件；超出一百个重名就退化成 (copy) 后缀。
+  function fsUniqueName(name) {
+    const dot = name.lastIndexOf(".");
+    const stem = dot > 0 ? name.slice(0, dot) : name;
+    const ext = dot > 0 ? name.slice(dot) : "";
+    for (let i = 2; i < 1000; i++) {
+      if (!fsEntries.some((e) => e.name === stem + "(" + i + ")" + ext)) return stem + "(" + i + ")" + ext;
     }
+    return stem + "(copy)" + ext;
+  }
+
+  function closeFsBrowser() {
+    dom.modalRoot.hidden = true;
+    dom.modalRoot.textContent = "";
+    fsClipboard = null;
+    fsEditingName = null;
+    fsInserting = false;
+    document.removeEventListener("keydown", fsBrowseKeys, true);
+  }
+
+  function fsBrowseKeys(e) {
+    if (e.key === "Escape") { e.stopPropagation(); if (dom.menuRoot.hidden === false) hideMenu(); else closeFsBrowser(); }
+    else if ((e.key === "Backspace") && dom.modalRoot.hidden === false) { e.preventDefault(); fsGoUp(); }
+  }
+
+  async function fsGoUp() {
+    if (!fsBrowseDir) return;
+    fsHistory.push(fsBrowseDir);
+    fsBrowseDir = fsParentDir(fsBrowseDir);
+    await renderFsBrowser();
+  }
+
+  async function fsGoBack() {
+    if (!fsHistory.length) return;
+    fsBrowseDir = fsHistory.pop();
+    await renderFsBrowser();
+  }
+
+  function fsSortEntries(entries) {
+    const dirFirst = (a, b) => ((a.kind === "directory" ? 0 : 1) - (b.kind === "directory" ? 0 : 1));
+    const loc = S.locale === "zh" ? "zh" : "en";
+    entries.sort((a, b) => {
+      const d = dirFirst(a, b);
+      if (d) return d;
+      if (fsSort === "time") return (Number(b.modifiedAt || 0)) - (Number(a.modifiedAt || 0));
+      if (fsSort === "size") return (Number(b.size || 0)) - (Number(a.size || 0));
+      return String(a.name || "").localeCompare(String(b.name || ""), loc);
+    });
+    return entries;
+  }
+
+  function fsSortLabel() {
+    return fsSort === "time" ? t("fsSortTime") : fsSort === "size" ? t("fsSortSize") : t("fsSortName");
+  }
+
+  // 说明：协议条目只带 modifiedAt（见 fsEntry），没有创建时间字段（Go 的 FileInfo 不暴露），
+  // 所以「按时间」就是按修改时间排；再加一个按大小，覆盖「创建时间」的常见意图。
+
+  function openFsSortMenu(anchor) {
+    const r = anchor.getBoundingClientRect();
+    const item = (key, label) => ({
+      label: (fsSort === key ? "● " : "○ ") + label,
+      action: async () => { fsSort = key; await renderFsBrowser(); }
+    });
+    showMenu(r.left, r.bottom + 4, [
+      item("name", t("fsSortName")),
+      item("time", t("fsSortTime")),
+      item("size", t("fsSortSize"))
+    ], anchor);
+  }
+
+  async function renderFsBrowser() {
+    const d = lang();
+    const list = dom.modalRoot.querySelector(".fs-list");
+    const crumb = dom.modalRoot.querySelector(".fs-crumb");
+    const backBtn = dom.modalRoot.querySelector("[data-fs='back']");
+    const upBtn = dom.modalRoot.querySelector("[data-fs='up']");
+    const sortBtn = dom.modalRoot.querySelector("[data-fs='sort']");
+    const pasteBtn = dom.modalRoot.querySelector("[data-fs='paste']");
+    if (!list || !crumb) return;
+    list.textContent = "";
+    crumb.textContent = "";
+    crumb.appendChild(el("div", { class: "fs-crumb-path", text: "/" + (fsBrowseDir || "") }));
+    if (backBtn) backBtn.disabled = !fsHistory.length;
+    if (upBtn) upBtn.disabled = !fsBrowseDir;
+    if (sortBtn) sortBtn.title = d.fsSort + "：" + fsSortLabel();
+    if (pasteBtn) pasteBtn.disabled = !fsClipboard;
+    const loading = el("div", { class: "fs-empty", text: "…" });
+    list.appendChild(loading);
+    let entries;
+    try { entries = await fsListDir(fsBrowseDir); }
+    catch (e) {
+      list.textContent = "";
+      list.appendChild(el("div", { class: "fs-empty is-error", text: (e && e.message) || t("errors").UNKNOWN }));
+      return;
+    }
+    fsEntries = fsSortEntries(entries);
+    list.textContent = "";
+    // 新建文件夹：在列表顶部插一条输入行，Enter 落盘 / Esc 取消
+    if (fsInserting) list.insertBefore(fsNewRow(), list.firstChild);
+    if (!fsEntries.length) {
+      if (!fsInserting) list.appendChild(el("div", { class: "fs-empty", text: d.fsEmpty }));
+      return;
+    }
+    fsEntries.forEach((entry) => list.appendChild(fsRenderRow(entry)));
+  }
+
+  // 新建文件夹的输入行：不落盘，取消即消失
+  function fsNewRow() {
+    const row = el("div", { class: "fs-row is-dir is-editing" });
+    row.appendChild(el("span", { class: "fs-ico", text: "▸" }));
+    row.appendChild(fsInlineInput("", async (name) => {
+      try {
+        await call("filesystem/createDirectory", { providerId: FS_PROVIDER, uri: fsEntryURI(fsJoinDir(fsBrowseDir, name)) });
+        toast(t("ok"), "ok");
+      } catch (e) { /* call 已提示 */ }
+      await renderFsBrowser();
+    }));
+    return row;
+  }
+
+  function fsInsertNewRow() {
+    fsInserting = true;
+    renderFsBrowser().then(() => {
+      const input = dom.modalRoot.querySelector(".fs-inline-input");
+      if (input) { input.focus(); input.select(); }
+    });
+  }
+
+  // 文件浏览器内联输入：Enter 提交 / Esc 取消 / 失焦提交，跟树上的行为一致。
+  function fsInlineInput(initial, commit, cancel) {
+    const input = el("input", { class: "fs-inline-input", type: "text", value: initial, spellcheck: "false" });
+    input.setAttribute("aria-label", t("renameLabel"));
+    let settled = false;
+    const finish = async (save) => {
+      if (settled) return;
+      settled = true;
+      const value = input.value.trim();
+      fsEditingName = null;
+      if (save && value && value !== initial) await commit(value);
+      else { if (cancel) cancel(); renderFsBrowser(); }
+    };
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); finish(true); }
+      else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); }
+    });
+    input.addEventListener("blur", () => finish(true));
+    input.addEventListener("click", (e) => e.stopPropagation());
+    input.addEventListener("contextmenu", (e) => e.stopPropagation());
+    return input;
+  }
+
+  function fsRenderRow(entry) {
+    const isDir = entry.kind === "directory";
+    const rel = entry.uri ? decodeURIComponent(String(entry.uri).replace(/^mdnotes:\/\/vault\//, "")) : fsJoinDir(fsBrowseDir, entry.name || "");
+    const row = el("div", { class: "fs-row" + (isDir ? " is-dir" : "") });
+    row.appendChild(el("span", { class: "fs-ico", text: isDir ? "▸" : "·" }));
+    if (fsEditingName != null && entry.name === fsEditingName) {
+      row.classList.add("is-editing");
+      row.appendChild(fsInlineInput(entry.name, async (next) => {
+        try {
+          await call("filesystem/rename", {
+            providerId: FS_PROVIDER,
+            sourceUri: fsEntryURI(rel),
+            targetUri: fsEntryURI(fsJoinDir(fsParentDir(rel), next))
+          });
+          toast(t("fsRenamed"), "ok");
+        } catch (e) { /* call 已提示 */ }
+        await renderFsBrowser();
+      }));
+    } else {
+      row.appendChild(el("span", { class: "fs-name", text: entry.name || "" }));
+    }
+    row.appendChild(el("span", { class: "fs-meta", text: isDir ? "" : fsFormatSize(entry.size) }));
+    row.appendChild(el("span", { class: "fs-meta", text: fsFormatTime(entry.modifiedAt) }));
+    row.addEventListener("click", () => {
+      if (isDir) {
+        fsHistory.push(fsBrowseDir);
+        fsBrowseDir = rel.replace(/\/$/, "");
+        fsInserting = false;
+        fsEditingName = null;
+        renderFsBrowser();
+      } else if (isMarkdownName(entry.name || "")) {
+        closeFsBrowser();
+        openNote(rel);
+      }
+    });
+    row.addEventListener("contextmenu", (e) => {
+      e.preventDefault(); e.stopPropagation();
+      fsRowMenu(e.clientX, e.clientY, { name: entry.name || "", kind: isDir ? "directory" : "file", rel });
+    });
+    return row;
+  }
+
+  // 单条目右键菜单：重命名 / 复制 / 剪切 / 删除
+  function fsRowMenu(x, y, ent) {
+    const items = [];
+    if (ent.kind === "file" && isMarkdownName(ent.name)) {
+      items.push({ label: t("menuOpen"), icon: "openExternal", action: () => { closeFsBrowser(); openNote(ent.rel); } });
+    }
+    items.push({ label: t("fsRename"), icon: "pencil", action: () => fsRenameEntry(ent) });
+    items.push({ sep: true });
+    items.push({ label: t("fsCopy"), icon: "copy", action: () => fsCopyEntry(ent) });
+    items.push({ label: t("fsCut"), icon: "cut", action: () => fsCutEntry(ent) });
+    items.push({ sep: true });
+    items.push({ label: t("fsDelete"), icon: "trash", danger: true, action: () => fsDeleteEntry(ent) });
+    showMenu(x, y, items, null);
+  }
+
+  // 空白处 / 目录上的右键菜单：粘贴 / 新建文件夹 / 刷新 / 排序
+  function fsBlankMenu(x, y) {
+    const items = [];
+    if (fsClipboard) items.push({ label: t("fsPasteHere"), icon: "paste", action: () => fsPasteInto(fsBrowseDir) });
+    items.push({ label: t("fsNewDir"), icon: "folderAdd", action: fsNewDirPrompt });
+    items.push({ label: t("fsSortName"), icon: "sort", action: () => { fsSort = "name"; renderFsBrowser(); } });
+    items.push({ label: t("fsRefresh"), icon: "refresh", action: () => renderFsBrowser() });
+    showMenu(x, y, items, null);
+  }
+
+  // 新建文件夹也在列表里原地改：插一条输入行，Enter 落盘 / Esc 取消。
+  function fsNewDirPrompt() {
+    fsEditingName = null;
+    fsInsertNewRow();
+  }
+
+  async function fsRenameEntry(ent) {
+    fsEditingName = ent.name;
+    await renderFsBrowser();
+    const input = dom.modalRoot.querySelector(".fs-inline-input");
+    if (input) { input.focus(); input.select(); }
+  }
+
+  async function fsCopyEntry(ent) {
+    if (ent.kind === "directory") { toast(t("fsDirCopiedSkip"), "error"); return; }
+    fsClipboard = { mode: "copy", dir: fsBrowseDir, name: ent.name, kind: ent.kind };
+    renderFsBrowser();
+    toast(t("fsCopied"), "ok");
+  }
+
+  async function fsCutEntry(ent) {
+    fsClipboard = { mode: "cut", dir: fsBrowseDir, name: ent.name, kind: ent.kind, rel: ent.rel };
+    renderFsBrowser();
+    toast(t("fsCutDone"), "ok");
+  }
+
+  async function fsDeleteEntry(ent) {
+    const r = await askConfirm(t("deleteTitle"), t("fsDeleteBody", { name: ent.name }), { danger: true });
+    if (!r) return;
+    try {
+      await call("filesystem/delete", {
+        providerId: FS_PROVIDER, uri: fsEntryURI(ent.rel),
+        recursive: ent.kind === "directory"
+      });
+      toast(t("fsDeleted"), "ok");
+      await renderFsBrowser();
+    } catch (e) { /* call 已提示 */ }
+  }
+
+  // 粘贴到 targetDir：copy 走 read+write（限 4 MiB 内联），cut 走 rename（支持目录整体移动）
+  async function fsPasteInto(targetDir) {
+    const clip = fsClipboard;
+    if (!clip) return;
+    let destName = clip.name;
+    if (clip.mode === "copy") {
+      try {
+        const src = await call("filesystem/read", {
+          providerId: FS_PROVIDER, uri: fsEntryURI(fsJoinDir(clip.dir, clip.name)), maxBytes: 4 * 1024 * 1024
+        });
+        let dataBase64 = src.dataBase64 || "";
+        try {
+          await call("filesystem/write", {
+            providerId: FS_PROVIDER, uri: fsEntryURI(fsJoinDir(targetDir, destName)),
+            dataBase64, create: true, overwrite: false
+          });
+        } catch (e) {
+          if (e && e.code === "ALREADY_EXISTS") {
+            destName = fsUniqueName(destName);
+            await call("filesystem/write", {
+              providerId: FS_PROVIDER, uri: fsEntryURI(fsJoinDir(targetDir, destName)),
+              dataBase64, create: true, overwrite: false
+            });
+          } else throw e;
+        }
+        toast(t("fsPasted"), "ok");
+      } catch (e) { /* call 已提示（含文件过大） */ }
+    } else {
+      // cut：目标就是当前目录且同名 → 没动作
+      if (clip.dir === targetDir) { fsClipboard = null; renderFsBrowser(); return; }
+      const target = fsJoinDir(targetDir, destName);
+      try {
+        await call("filesystem/rename", {
+          providerId: FS_PROVIDER,
+          sourceUri: fsEntryURI(clip.rel),
+          targetUri: fsEntryURI(target)
+        });
+        toast(t("fsMoved"), "ok");
+      } catch (e) {
+        if (e && e.code === "ALREADY_EXISTS") {
+          destName = fsUniqueName(destName);
+          try {
+            await call("filesystem/rename", {
+              providerId: FS_PROVIDER,
+              sourceUri: fsEntryURI(clip.rel),
+              targetUri: fsEntryURI(fsJoinDir(targetDir, destName))
+            });
+            toast(t("fsMoved"), "ok");
+          } catch (e2) { /* call 已提示 */ }
+        }
+      }
+      fsClipboard = null;
+    }
+    await renderFsBrowser();
+  }
+
+  async function actionOpenFs() {
+    if (!plugin()) return toast(t("errors").UNSUPPORTED, "error");
+    fsBrowseDir = "";
+    fsHistory = [];
+    fsClipboard = null;
+    const d = lang();
+    const card = el("div", { class: "modal-card fs-card", role: "dialog", "aria-modal": "true" });
+    const head = el("div", { class: "fs-head" });
+    const title = el("h2", { class: "modal-title", text: t("openFs") });
+    const crumb = el("div", { class: "fs-crumb" });
+    head.appendChild(title);
+    head.appendChild(crumb);
+    const toolbar = el("div", { class: "fs-toolbar", role: "toolbar" });
+    const mkBtn = (key, icon, label) => {
+      const b = el("button", { class: "fs-act", type: "button", dataset: { fs: key }, "aria-label": label });
+      b.title = label;
+      const svg = svgIcon(icon, "fs-act-ico");
+      if (svg) b.appendChild(svg);
+      return b;
+    };
+    const backBtn = mkBtn("back", "arrowBack", d.fsBack);
+    const upBtn = mkBtn("up", "arrowUp", d.fsUp);
+    const refreshBtn = mkBtn("refresh", "refresh", d.fsRefresh);
+    const sortBtn = mkBtn("sort", "sort", d.fsSort);
+    const pasteBtn = mkBtn("paste", "paste", d.fsPaste);
+    toolbar.appendChild(backBtn);
+    toolbar.appendChild(upBtn);
+    toolbar.appendChild(refreshBtn);
+    const grow = el("span", { class: "grow" });
+    toolbar.appendChild(grow);
+    toolbar.appendChild(sortBtn);
+    toolbar.appendChild(pasteBtn);
+    const list = el("div", { class: "fs-list scroll" });
+    const actions = el("div", { class: "modal-actions" });
+    const newDirBtn = el("button", { class: "btn", type: "button", text: d.fsNewDir });
+    const closeBtn = el("button", { class: "btn btn-primary", type: "button", text: t("cancel") });
+    actions.appendChild(newDirBtn);
+    actions.appendChild(closeBtn);
+    card.appendChild(head);
+    card.appendChild(toolbar);
+    card.appendChild(list);
+    card.appendChild(actions);
+    dom.modalRoot.textContent = "";
+    dom.modalRoot.appendChild(el("div", { class: "modal-backdrop" }, card));
+    dom.modalRoot.hidden = false;
+    closeBtn.addEventListener("click", closeFsBrowser);
+    newDirBtn.addEventListener("click", fsNewDirPrompt);
+    backBtn.addEventListener("click", fsGoBack);
+    upBtn.addEventListener("click", fsGoUp);
+    refreshBtn.addEventListener("click", () => renderFsBrowser());
+    sortBtn.addEventListener("click", () => openFsSortMenu(sortBtn));
+    pasteBtn.addEventListener("click", () => fsPasteInto(fsBrowseDir));
+    // 空白处右键 → 粘贴 / 新建 / 刷新
+    list.addEventListener("contextmenu", (e) => {
+      if (e.target.closest(".fs-row")) return;   // 行有自己的菜单
+      e.preventDefault();
+      fsBlankMenu(e.clientX, e.clientY);
+    });
+    document.addEventListener("keydown", fsBrowseKeys, true);
+    await renderFsBrowser();
   }
 
   // 打开所在文件夹：优先后端直接在系统文件管理器里定位（能选中文件），
-  // 后端不可用（旧 sidecar / 受限环境）时退回宿主的文件浏览器入口。
+  // 后端做不了时退回内置文件浏览器（走 filesystem/* 协议）打开库根。
   async function actionRevealInFolder(path) {
     const p = String(path || "");
     if (!p) { toast(t("errors").PATH_INVALID, "error"); return; }
@@ -2029,7 +2591,7 @@
     } catch (e) {
       const info = errInfo(e);
       const fallback = info.code === "UNSUPPORTED" || info.code === "NOT_FOUND" || info.code === "METHOD_NOT_FOUND";
-      // 只有后端明确说做不了才退到宿主入口；其余错误照常报出来
+      // 只有后端明确说做不了才退到内置浏览器；其余错误照常报出来
       if (!fallback) { reportError(info); return; }
     }
     await actionOpenFs();
