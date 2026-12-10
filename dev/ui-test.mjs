@@ -587,10 +587,10 @@ try {
     .dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
   await sleep(150);
   const renInput = doc.querySelector(".fs-inline-input");
-  // 内联输入行就在文件浏览器的 .modal-card.fs-card 里（那里有 .modal-title），
-  // 它要证明的是「不弹 showDialog 那种独立对话框」，而不是脱离 modal-card。
-  ok("重命名走行内输入行", !!renInput && !renInput.closest(".modal-card")?.querySelector(".modal-actions"),
-    String(!!renInput));
+  // 「行内输入」的证据是 input 落在 .fs-list 的 .fs-row 里，而不是弹了独立 showDialog。
+  // 文件浏览器本身也是 .modal-card（含 .modal-title/.modal-actions），不能用它们区分。
+  ok("重命名走行内输入行", !!renInput && !!renInput.closest(".fs-list .fs-row"),
+    String(!!renInput) + " inRow=" + !!(renInput && renInput.closest(".fs-list .fs-row")));
   if (renInput) {
     renInput.value = "工作2";
     renInput.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
@@ -610,6 +610,9 @@ try {
   }
 
   // 新建文件夹也走行内输入：Esc 取消不落盘
+  // 等「工作」行重新出现（改回原名后 renderFsBrowser 是异步的），确保列表已稳定渲染
+  await waitFor(() => fsRows().some((r) => r.querySelector(".fs-name")?.textContent === "工作"),
+    "新建文件夹前工作行出现", 6000);
   $(".fs-list").dispatchEvent(new win.MouseEvent("contextmenu", { bubbles: true, clientX: 60, clientY: 60 }));
   await sleep(80);
   menuItems().find((b) => /新建文件夹|New folder/.test(b.textContent))
@@ -626,24 +629,25 @@ try {
 
   // 剪切 → 粘贴：右键「工作」开它自己的菜单再点剪切，别依赖上一个用例留下的菜单状态
   // （内联重命名 / Esc 取消那两组跑完，剪贴板已被清空，打开的是空白菜单、里面没有「剪切」）
-  // 改回原名后 renderFsBrowser 是异步的，等「工作」行重新出现在列表里再取，别拿到 undefined
-  await waitFor(() => fsRows().some((r) => r.querySelector(".fs-name")?.textContent === "工作"),
-    "重命名后工作行重新出现", 6000);
   const workRowCut = fsRows().find((r) => r.querySelector(".fs-name")?.textContent === "工作");
-  workRowCut.dispatchEvent(new win.MouseEvent("contextmenu", { bubbles: true, clientX: 100, clientY: 100 }));
-  await sleep(80);
-  const cutItem = menuItems().find((b) => /剪切|Cut/.test(b.textContent));
-  ok("剪切菜单项存在", !!cutItem, menuItems().map((b) => b.textContent).join(" | "));
-  if (cutItem) {
-    cutItem.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-    await sleep(120);
-    ok("剪切后粘贴键可用", !fsAct("paste").disabled);
-    // 进入「工作」再粘到当前目录＝粘到自己里，产品应忽略（清剪贴板/按钮禁用），不报错
-    fsRows().find((r) => r.querySelector(".fs-name")?.textContent === "工作")
-      .dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-    await waitFor(() => fsCrumb() === "/工作", "进入工作准备粘贴", 6000);
-    const pasteDisabled = fsAct("paste")?.disabled;
-    ok("粘贴到自身目录被忽略（剪贴板清空或按钮禁用）", pasteDisabled || fsNames().length > 0, String(pasteDisabled));
+  ok("剪切前工作行存在", !!workRowCut,
+    "crumb=" + fsCrumb() + " hidden=" + $("#modal-root").hidden + " names=" + JSON.stringify(fsNames()));
+  if (workRowCut) {
+    workRowCut.dispatchEvent(new win.MouseEvent("contextmenu", { bubbles: true, clientX: 100, clientY: 100 }));
+    await sleep(80);
+    const cutItem = menuItems().find((b) => /剪切|Cut/.test(b.textContent));
+    ok("剪切菜单项存在", !!cutItem, menuItems().map((b) => b.textContent).join(" | "));
+    if (cutItem) {
+      cutItem.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+      await sleep(120);
+      ok("剪切后粘贴键可用", !fsAct("paste").disabled);
+      // 进入「工作」再粘到当前目录＝粘到自己里，产品应忽略（清剪贴板/按钮禁用），不报错
+      const workRowPaste = fsRows().find((r) => r.querySelector(".fs-name")?.textContent === "工作");
+      if (workRowPaste) workRowPaste.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+      await waitFor(() => fsCrumb() === "/工作", "进入工作准备粘贴", 6000);
+      const pasteDisabled = fsAct("paste")?.disabled;
+      ok("粘贴到自身目录被忽略（剪贴板清空或按钮禁用）", pasteDisabled || fsNames().length > 0, String(pasteDisabled));
+    }
   }
 
   // 空白处右键 → 粘贴到此处 / 新建文件夹 / 刷新 / 排序
