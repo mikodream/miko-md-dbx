@@ -247,9 +247,9 @@ body { overflow: hidden; }
 }
 .pane-toggle:hover { background: var(--md-hover); color: var(--md-primary); }
 .pane-toggle:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 1px; }
-.pane-toggle .twisty { width: 14px; height: 14px; display: block; transition: transform 150ms; }
-/* 折叠态：箭头从 ← 翻成 → ；按钮仍压在边框（此时是最左缘）上 */
-.shell[data-collapsed="1"] .pane-toggle .twisty { transform: rotate(180deg); }
+/* 箭头用 .pane-chevron（不是树行的 .twisty——那玩意 .is-open 有 rotate(90deg)，
+   会把按钮箭头转成朝下）。展开朝左，折叠 rotate(180deg) 朝右；旋转由 JS 写内联，这里只管尺寸。 */
+.pane-toggle .pane-chevron { width: 14px; height: 14px; display: block; }
 /* 折叠后手柄失去意义（列宽 0 没得拖），藏掉免得和圆形按钮重叠 */
 .shell[data-collapsed="1"] .pane-resize { display: none; }
 

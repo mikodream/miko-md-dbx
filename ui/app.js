@@ -454,6 +454,25 @@
     return svg;
   }
 
+  // 圆形折叠按钮专用箭头：和树行的 twisty 完全解耦（twisty.is-open 有 rotate(90deg)，
+  // 会把按钮箭头转成朝下）。展开朝左（点它收起），折叠朝右（点它展开），旋转写内联不被 CSS 盖。
+  function paneChevron(collapsed) {
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", "0 0 16 16");
+    svg.setAttribute("class", "pane-chevron");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", "M10 3.75 5.75 8 10 12.25");
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", "currentColor");
+    path.setAttribute("stroke-width", "1.7");
+    path.setAttribute("stroke-linecap", "round");
+    path.setAttribute("stroke-linejoin", "round");
+    svg.appendChild(path);
+    svg.style.transform = collapsed ? "rotate(180deg)" : "none";
+    return svg;
+  }
+
   /* ── 工具条 / 菜单图标：24 栅格线描，stroke 用 currentColor，跟文字同色 ── */
   const ICONS = {
     // 新建笔记：纸 + 加号
@@ -2218,9 +2237,10 @@
       const label = t(S.treeCollapsed ? "expandPane" : "collapsePane");
       btn.setAttribute("title", label);
       btn.setAttribute("aria-label", label);
-      // 箭头：展开时朝左（点它收起）；折叠后靠 CSS rotate(180deg) 翻成朝右（点它展开）
+      // 专用 paneChevron（不是树行的 twisty，那玩意 is-open 会 rotate(90deg) 转朝下）：
+      // 展开朝左（点它收起），折叠 rotate(180deg) 朝右（点它展开），旋转写内联不被 CSS 盖。
       btn.textContent = "";
-      btn.appendChild(chevron(!S.treeCollapsed));
+      btn.appendChild(paneChevron(S.treeCollapsed));
     }
   }
 
