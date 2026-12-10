@@ -613,8 +613,9 @@
     return svg;
   }
 
-  // 目录树上方的图标条：新建笔记 / 新建文件夹 ······ 刷新 / 收起 / 更多
-  const TREE_ACTS = [["btn-new-note", "noteAdd"], ["btn-new-folder", "folderAdd"], ["btn-refresh", "refresh"], ["btn-collapse", "panelCollapse"], ["btn-more", "more"]];
+  // 目录树上方的图标条：新建笔记 / 新建文件夹 ······ 刷新 / 更多
+  // （收起/展开改成压在边框上的圆形 pane-toggle，不在这个工具条里）
+  const TREE_ACTS = [["btn-new-note", "noteAdd"], ["btn-new-folder", "folderAdd"], ["btn-refresh", "refresh"], ["btn-more", "more"]];
 
   function renderTreeTools() {
     TREE_ACTS.forEach((pair) => {
@@ -2205,13 +2206,22 @@
   }
 
   /* ── 目录栏宽度 / 折叠 ─────────────────────────────── */
-  // 把宽度写进 CSS 变量；折叠时 grid 第一列收成 28px 竖条，但变量保留，展开即还原
+  // 把宽度写进 CSS 变量；折叠时 grid 第一列收成 0（不留窄边），变量保留，展开即还原。
+  // 圆形折叠按钮压在边框上、垂直居中，靠 --pane-edge 跟着边框走，箭头随折叠态翻转。
   function applyTreeLayout() {
     const ws = document.querySelector(".workspace");
     if (ws) ws.style.setProperty("--tree-w", S.treeW + "px");
     if (dom.shell) dom.shell.dataset.collapsed = S.treeCollapsed ? "1" : "0";
-    const btn = $("btn-collapse");
-    if (btn) btn.setAttribute("aria-expanded", S.treeCollapsed ? "false" : "true");
+    const btn = $("pane-toggle");
+    if (btn) {
+      btn.setAttribute("aria-expanded", S.treeCollapsed ? "false" : "true");
+      const label = t(S.treeCollapsed ? "expandPane" : "collapsePane");
+      btn.setAttribute("title", label);
+      btn.setAttribute("aria-label", label);
+      // 箭头：展开时朝左（点它收起）；折叠后靠 CSS rotate(180deg) 翻成朝右（点它展开）
+      btn.textContent = "";
+      btn.appendChild(chevron(!S.treeCollapsed));
+    }
   }
 
   function setTreeCollapsed(collapsed) {
@@ -2219,6 +2229,7 @@
     applyTreeLayout();
     saveTreeLayout();
   }
+  const toggleTreeCollapsed = () => setTreeCollapsed(!S.treeCollapsed);
 
   function saveTreeLayout() {
     if (!canStorage()) return;
@@ -2537,8 +2548,7 @@
     on("btn-new-note", "click", () => actionNewNote());
     on("btn-new-folder", "click", () => actionNewFolder());
     on("btn-refresh", "click", manualRefresh);
-    on("btn-collapse", "click", () => setTreeCollapsed(true));
-    on("btn-expand", "click", () => setTreeCollapsed(false));
+    on("pane-toggle", "click", toggleTreeCollapsed);
     on("btn-more", "click", () => openMoreMenu(dom.btnMore));
     on("btn-export", "click", actionExport);
     on("ph-create", "click", () => actionNewNote(""));

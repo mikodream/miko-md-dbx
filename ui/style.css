@@ -209,9 +209,14 @@ body { overflow: hidden; }
 .pane-main { background: var(--md-bg); }
 
 /* ── 栏间拖拽手柄 + 折叠态 ─────────────────────────────── */
-/* 手柄压在目录栏右缘：宽 10px 命中区，中间一条 4px 抓握条，hover/拖动时点亮 */
+/* --pane-edge 是目录栏右缘的 x 坐标：手柄、圆形折叠按钮都对齐这条线，
+   折叠时 grid 列收成 0、变量跟着变 0，按钮和手柄一起滑到最左，不留窄边。 */
+.workspace { --pane-edge: var(--tree-w, 268px); }
+.shell[data-collapsed="1"] .workspace { --pane-edge: 0px; }
+
+/* 拖拽手柄：宽 10px 命中区，中间一条 4px 抓握条，hover/拖动时点亮 */
 .pane-resize {
-  position: absolute; top: 0; bottom: 0; left: var(--tree-w, 268px);
+  position: absolute; top: 0; bottom: 0; left: var(--pane-edge);
   width: 10px; transform: translateX(-5px);
   z-index: 5;
   border: 0; padding: 0; margin: 0;
@@ -227,21 +232,26 @@ body { overflow: hidden; }
 .workspace.is-resizing { cursor: col-resize; user-select: none; }
 .workspace.is-resizing .pane-resize { position: fixed; }
 
-/* 折叠：目录栏收到 0，右缘留一条 28px 竖条，露出「展开」按钮 */
-.shell[data-collapsed="1"] .workspace { grid-template-columns: 28px minmax(0, 1fr); }
-.shell[data-collapsed="1"] .pane-tree { border-right: 1px solid var(--md-border); overflow: hidden; }
-.shell[data-collapsed="1"] .pane-resize { left: 28px; cursor: default; }
-.shell[data-collapsed="1"] .pane-resize::after { background: transparent; }
-.btn-expand {
-  display: none; width: 26px; height: 26px; margin: 1px auto 0;
-  align-items: center; justify-content: center;
-  border: 1px solid transparent; border-radius: 7px;
-  background: transparent; color: var(--md-fg); cursor: pointer;
-  font-size: 15px; line-height: 1; padding: 0;
+/* 圆形折叠按钮：压在目录栏右边框上、垂直居中，展开时 ← 收起，折叠后 → 展开 */
+.pane-toggle {
+  position: absolute; top: 50%; left: var(--pane-edge);
+  transform: translate(-50%, -50%);
+  z-index: 6;
+  width: 20px; height: 20px; padding: 0; margin: 0;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%;
+  background: var(--md-muted); color: var(--md-muted-fg);
+  box-shadow: 0 0 0 1px var(--md-border);
+  line-height: 1;
+  -webkit-app-region: no-drag;
 }
-.btn-expand:hover { background: var(--md-hover); border-color: var(--md-border); }
-.shell[data-collapsed="1"] .btn-expand { display: inline-flex; }
-.shell[data-collapsed="1"] .tree-tools { display: none; }
+.pane-toggle:hover { background: var(--md-hover); color: var(--md-primary); }
+.pane-toggle:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 1px; }
+.pane-toggle .twisty { width: 14px; height: 14px; display: block; transition: transform 150ms; }
+/* 折叠态：箭头从 ← 翻成 → ；按钮仍压在边框（此时是最左缘）上 */
+.shell[data-collapsed="1"] .pane-toggle .twisty { transform: rotate(180deg); }
+/* 折叠后手柄失去意义（列宽 0 没得拖），藏掉免得和圆形按钮重叠 */
+.shell[data-collapsed="1"] .pane-resize { display: none; }
 
 .pane-head {
   display: flex; align-items: center; gap: 6px;

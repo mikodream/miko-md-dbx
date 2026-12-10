@@ -314,10 +314,12 @@ sidecar 不主动推消息给 UI（协议里 sidecar 只应答请求），所以
 
 `.workspace` 是两栏 grid：`grid-template-columns: var(--tree-w, 268px) minmax(0, 1fr)`。目录栏宽度由 CSS 变量 `--tree-w` 控制，JS 写入。
 
-- **拖拽改宽**：栏间有个 `#pane-resize` 手柄（`.pane-resize`），absolute 定位贴在目录栏右缘（`left: var(--tree-w)`），宽 10px 命中区、中间 4px 抓握条，`cursor: col-resize`。pointerdown 进入拖拽 → pointermove 按 `e.clientX - workspace.left` 算新宽度 → pointerup 落盘。
+- **拖拽改宽**：栏间有个 `#pane-resize` 手柄（`.pane-resize`），absolute 定位贴在目录栏右缘（`left: var(--pane-edge)`），宽 10px 命中区、中间 4px 抓握条，`cursor: col-resize`。pointerdown 进入拖拽 → pointermove 按 `e.clientX - workspace.left` 算新宽度 → pointerup 落盘。
   - `setPointerCapture` **必须包 try/catch**：少数环境（jsdom、个别沙箱）没有这个 API 或会抛错，缺了只是移出手柄跟丢，不该让整个拖拽失效。
   - 宽度夹在 `TREE_W_MIN=180`、`TREE_W_MAX=480`，且不超过 workspace 宽度的 50%（`clampTreeW`）。拖到超宽被静默夹住。
-- **折叠/展开**：tree-tools 里的 `#btn-collapse` 收起目录栏，折叠后目录栏收成 28px 竖条（`.shell[data-collapsed="1"]`），只留一个 `#btn-expand` 展开按钮（tree-tools 整块 `display:none`，别让一排按钮挤在竖条里）。折叠态手柄不再响应拖拽。
+- **折叠/展开（圆形按钮压边框）**：一个圆形 `#pane-toggle`（`.pane-toggle`，20px、`border-radius:50%`）压在目录栏右边框上、**垂直居中**（`top:50%; left:var(--pane-edge); translate(-50%,-50%)`），里面是 `chevron()` 箭头。展开时箭头朝左（点它收起），折叠后 CSS `rotate(180deg)` 翻成朝右（点它展开）；`title`/`aria-label` 跟着切 `collapsePane`/`expandPane`。
+  - **折叠不留窄边**：`.workspace` 用 `--pane-edge: var(--tree-w)`，`.shell[data-collapsed="1"]` 时把它覆成 `0px`，grid 第一列随之收成 0——目录栏整个消失，只剩压在最左缘的圆形按钮。手柄、按钮都锚 `--pane-edge`，三者始终对齐。折叠态手柄 `display:none`（列宽 0 没得拖），避免和圆形按钮重叠。
+  - 工具条里**没有**收起按钮——收起/展开只靠这个圆形按钮（旧的 `btn-collapse`/`btn-expand` 已删）。
 - **持久化**：`LAYOUT_KEY + connectionId` 存 `{ treeW, collapsed }`，`init` 时 `loadTreeLayout()` 读回并 `applyTreeLayout()`。宽度与折叠态都按连接记，不同笔记库各记各的。
-- **窄屏**：已移除旧的 ≤900px 单栏切换（`data-pane` + `.only-narrow`），目录栏宽窄都是两栏，`bindTreeResize` 里不再有宽度守卫，手柄任何宽度都能拖。收起只靠折叠按钮。
+- **窄屏**：已移除旧的 ≤900px 单栏切换（`data-pane` + `.only-narrow`），目录栏宽窄都是两栏，`bindTreeResize` 里不再有宽度守卫，手柄任何宽度都能拖。收起只靠圆形按钮。
 - 拖拽改宽的 pointermove 只改 CSS 变量 + 重设 grid，不触碰 `renderTree()`，所以拖动时目录树不重排、不闪。
