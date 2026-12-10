@@ -196,10 +196,11 @@ try {
   ok("外壳是 flex column 布局", /display:\s*flex/.test(shellBlock) && /flex-direction:\s*column/.test(shellBlock), shellBlock);
   ok("外壳不再用 grid-template-rows 分配行", !/grid-template-rows/.test(shellBlock), shellBlock);
   ok("新建笔记/文件夹按钮在树上方", !!$(".pane-tree .tree-tools #btn-new-note") && !!$(".pane-tree .tree-tools #btn-new-folder"));
-  // 树上方改成图标条：新建笔记 / 新建文件夹 ······ 刷新 / 收起 / 更多
+  // 树上方改成图标条：新建笔记 / 新建文件夹 ······ 刷新 / 更多
+  // （收起/展开改成压在边框上的圆形 pane-toggle，不在工具条里）
   const treeActs = all(".pane-tree .tree-tools .tree-act");
-  ok("树上方是五个图标按钮", treeActs.length === 5 &&
-    ["btn-new-note", "btn-new-folder", "btn-refresh", "btn-collapse", "btn-more"].every((id) => !!$(".pane-tree .tree-tools #" + id)),
+  ok("树上方是四个图标按钮", treeActs.length === 4 &&
+    ["btn-new-note", "btn-new-folder", "btn-refresh", "btn-more"].every((id) => !!$(".pane-tree .tree-tools #" + id)),
     treeActs.map((b) => b.id).join(","));
   ok("图标按钮只有 SVG、没有文字", treeActs.every((b) => !!b.querySelector("svg.tree-act-ico") && !b.textContent.trim()),
     treeActs.map((b) => b.id + ":「" + b.textContent.trim() + "」").join(","));
