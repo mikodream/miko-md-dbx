@@ -196,10 +196,10 @@ try {
   ok("外壳是 flex column 布局", /display:\s*flex/.test(shellBlock) && /flex-direction:\s*column/.test(shellBlock), shellBlock);
   ok("外壳不再用 grid-template-rows 分配行", !/grid-template-rows/.test(shellBlock), shellBlock);
   ok("新建笔记/文件夹按钮在树上方", !!$(".pane-tree .tree-tools #btn-new-note") && !!$(".pane-tree .tree-tools #btn-new-folder"));
-  // 树上方改成图标条：新建笔记 / 新建文件夹 ······ 刷新 / 更多
+  // 树上方改成图标条：新建笔记 / 新建文件夹 ······ 刷新 / 收起 / 更多
   const treeActs = all(".pane-tree .tree-tools .tree-act");
-  ok("树上方是四个图标按钮", treeActs.length === 4 &&
-    ["btn-new-note", "btn-new-folder", "btn-refresh", "btn-more"].every((id) => !!$(".pane-tree .tree-tools #" + id)),
+  ok("树上方是五个图标按钮", treeActs.length === 5 &&
+    ["btn-new-note", "btn-new-folder", "btn-refresh", "btn-collapse", "btn-more"].every((id) => !!$(".pane-tree .tree-tools #" + id)),
     treeActs.map((b) => b.id).join(","));
   ok("图标按钮只有 SVG、没有文字", treeActs.every((b) => !!b.querySelector("svg.tree-act-ico") && !b.textContent.trim()),
     treeActs.map((b) => b.id + ":「" + b.textContent.trim() + "」").join(","));
@@ -332,7 +332,7 @@ try {
 
   // 回归：pointerdown 里不能捕获指针（否则 click 目标变成 #tree，点文件夹/笔记全失效）
   const appSrc = readFileSync(path.join(UI, "app.js"), "utf8");
-  const pdBlock = (appSrc.match(/addEventListener\("pointerdown"[\s\S]{0,1200}?\n    \}\);/g) || []).join("\n");
+  const pdBlock = (appSrc.match(/dom\.tree\.addEventListener\("pointerdown"[\s\S]{0,1200}?\n    \}\);/g) || []).join("\n");
   // 注释里会提到这个 API 名，先剥掉注释再判
   ok("pointerdown 不捕获指针", !/setPointerCapture/.test(pdBlock.replace(/\/\/[^\n]*/g, "")), pdBlock.slice(-160));
   ok("进入拖拽后才捕获指针", /pd\.active = true;[\s\S]{0,240}setPointerCapture/.test(appSrc), "");

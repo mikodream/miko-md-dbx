@@ -50,11 +50,13 @@
 
   <main class="workspace">
     <aside class="pane pane-tree">
+      <button id="btn-expand" class="btn-expand" type="button" data-i18n-title="expandPane" aria-label="" aria-controls="tree">›</button>
       <div class="tree-tools" role="toolbar">
         <button id="btn-new-note" class="tree-act is-primary" type="button" data-i18n-title="newNote"></button>
         <button id="btn-new-folder" class="tree-act" type="button" data-i18n-title="newFolder"></button>
         <span class="grow"></span>
         <button id="btn-refresh" class="tree-act" type="button" data-i18n-title="refresh"></button>
+        <button id="btn-collapse" class="tree-act" type="button" data-i18n-title="collapsePane" aria-expanded="true" aria-controls="tree"></button>
         <button id="btn-more" class="tree-act" type="button" data-i18n-title="more" aria-haspopup="menu" aria-expanded="false"></button>
       </div>
       <header class="pane-head">
@@ -63,6 +65,8 @@
       </header>
       <div id="tree" class="tree scroll"></div>
     </aside>
+
+    <button id="pane-resize" class="pane-resize" type="button" aria-hidden="true" tabindex="-1" data-i18n-title="resizePane"></button>
 
     <section class="pane pane-main">
       <div class="doc-head">

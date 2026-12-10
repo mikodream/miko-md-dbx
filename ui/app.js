@@ -9,6 +9,7 @@
     zh: {
       searchPlaceholder: "搜索笔记标题或内容…", searchHint: "↑↓ 选择 · Enter 打开 · Esc 关闭", searchEmptyHint: "输入关键字搜索笔记标题或内容",
       nameMatch: "文件名", newNote: "新建笔记", newFolder: "新建文件夹", importMd: "导入 .md", importFolder: "导入文件夹",
+      resizePane: "拖动调整目录栏宽度", collapsePane: "收起目录栏", expandPane: "展开目录栏",
       backup: "备份", restore: "恢复", openFs: "文件浏览器", refresh: "刷新", more: "更多", exportNote: "导出", treeTitle: "目录", backToTree: "返回目录", resultsTitle: "搜索结果", clearSearch: "清除", closeTab: "关闭标签",
       viewEdit: "实时", viewSplit: "分屏", viewPreview: "阅读", treeEmpty: "笔记库还是空的", listEmpty: "从左边目录树选一篇笔记",
       movedTo: "已移动到 {dir}", moveSelf: "不能移动到它自己或它的子目录", moveSameDir: "已经在这个目录里了", noResults: "没有匹配的内容",
@@ -41,6 +42,7 @@
     en: {
       searchPlaceholder: "Search titles or content…", searchHint: "↑↓ Navigate · Enter Open · Esc Close", searchEmptyHint: "Type to search note titles or content",
       nameMatch: "Filename", newNote: "New note", newFolder: "New folder", importMd: "Import .md", importFolder: "Import folder",
+      resizePane: "Drag to resize the folder pane", collapsePane: "Collapse folder pane", expandPane: "Expand folder pane",
       backup: "Backup", restore: "Restore", openFs: "File browser", refresh: "Refresh", more: "More", exportNote: "Export", treeTitle: "Folders", backToTree: "Back to folders", resultsTitle: "Results", clearSearch: "Clear", closeTab: "Close tab",
       viewEdit: "Live (WYSIWYG)", viewSplit: "Split", viewPreview: "Reading", treeEmpty: "The vault is empty", listEmpty: "Pick a note from the folder tree",
       movedTo: "Moved to {dir}", moveSelf: "Cannot move a folder into itself", moveSameDir: "Already in this folder", noResults: "No matches",
@@ -78,6 +80,9 @@
   // 外部变化轮询：AI 助手（MCP 工具）或别的进程直接改盘时，sidecar → UI 没有推送通道，
   // 只能靠 UI 定期对比磁盘快照。只在文档可见时轮询，后台标签降到慢速，省电也省 RPC。
   const POLL_MS = 2000, POLL_HIDDEN_MS = 10000;
+  // 目录栏宽度边界：拖手柄时夹在这个区间，避免拖没或占满整屏
+  const TREE_W_MIN = 180, TREE_W_MAX = 480, TREE_W_DEFAULT = 268;
+  const LAYOUT_KEY = "miko.md.notes.layout.";
   // 单条 JSON-RPC 消息 ≤8 MiB，base64 有 4/3 膨胀，超过 5 MiB 的文件预先拒绝而不是等传输失败
   const MAX_UPLOAD = 5 * 1024 * 1024;
   const SAVE_LABEL = { saved: "statusSaved", unsaved: "statusUnsaved", saving: "statusSaving", failed: "statusFailed" };
@@ -88,6 +93,8 @@
     saveState: "saved", saveTimer: null, savingHandle: null, previewTimer: null, cursor: new Map(), bannerAction: null,
     pane: "tree", previewToken: 0, liveToken: 0, liveRendering: false, liveComposing: false, liveRange: null, assets: new Map(), dragDepth: 0, lastError: "", drag: null, pd: null, dropHint: null,
     moveTarget: "", suppressClickUntil: 0, menuAnchor: null,
+    // 目录栏宽度与折叠态（按连接持久化，键 LAYOUT_KEY + connectionId）
+    treeW: 268, treeCollapsed: false,
     // 外部变化轮询（AI 助手经 MCP 改盘、或别的进程改文件时，把变化同步进界面）
     pollTimer: null, pollBusy: false, extFp: "", lastDiskMtime: 0
   };
@@ -466,6 +473,16 @@
     },
     // 更多：三点
     more: { dots: [[5, 12], [12, 12], [19, 12]] },
+    // 收起目录栏：面板 + 左箭头（把内容推向左边收起）
+    panelCollapse: {
+      paths: ["M3 4.5h18v15H3z", "M9.5 4.5v15"],
+      polys: ["15 9.5 12 12 15 14.5"]
+    },
+    // 展开目录栏：面板 + 右箭头
+    panelExpand: {
+      paths: ["M3 4.5h18v15H3z", "M9.5 4.5v15"],
+      polys: ["12 9.5 15 12 12 14.5"]
+    },
     // 导入 .md：纸 + 下箭头
     importFile: {
       paths: ["M14 2.5H6.5A2.5 2.5 0 0 0 4 5v14a2.5 2.5 0 0 0 2.5 2.5h11A2.5 2.5 0 0 0 20 19V8.5z", "M14 2.5v6h6"],
@@ -596,8 +613,8 @@
     return svg;
   }
 
-  // 目录树上方的图标条：新建笔记 / 新建文件夹 ······ 刷新 / 更多
-  const TREE_ACTS = [["btn-new-note", "noteAdd"], ["btn-new-folder", "folderAdd"], ["btn-refresh", "refresh"], ["btn-more", "more"]];
+  // 目录树上方的图标条：新建笔记 / 新建文件夹 ······ 刷新 / 收起 / 更多
+  const TREE_ACTS = [["btn-new-note", "noteAdd"], ["btn-new-folder", "folderAdd"], ["btn-refresh", "refresh"], ["btn-collapse", "panelCollapse"], ["btn-more", "more"]];
 
   function renderTreeTools() {
     TREE_ACTS.forEach((pair) => {
@@ -2187,6 +2204,85 @@
     try { plugin().storage.set(LAST_KEY + S.connectionId, path || ""); } catch (e) { /* 存储不可用就不记 */ }
   }
 
+  /* ── 目录栏宽度 / 折叠 ─────────────────────────────── */
+  // 把宽度写进 CSS 变量；折叠时 grid 第一列收成 28px 竖条，但变量保留，展开即还原
+  function applyTreeLayout() {
+    const ws = document.querySelector(".workspace");
+    if (ws) ws.style.setProperty("--tree-w", S.treeW + "px");
+    if (dom.shell) dom.shell.dataset.collapsed = S.treeCollapsed ? "1" : "0";
+    const btn = $("btn-collapse");
+    if (btn) btn.setAttribute("aria-expanded", S.treeCollapsed ? "false" : "true");
+  }
+
+  function setTreeCollapsed(collapsed) {
+    S.treeCollapsed = !!collapsed;
+    applyTreeLayout();
+    saveTreeLayout();
+  }
+
+  function saveTreeLayout() {
+    if (!canStorage()) return;
+    try { plugin().storage.set(LAYOUT_KEY + S.connectionId, { treeW: S.treeW, collapsed: S.treeCollapsed }); } catch (e) { /* ignore */ }
+  }
+
+  async function loadTreeLayout() {
+    S.treeW = TREE_W_DEFAULT; S.treeCollapsed = false;
+    if (canStorage()) {
+      try {
+        const v = await plugin().storage.get(LAYOUT_KEY + S.connectionId);
+        if (v && typeof v === "object") {
+          if (Number.isFinite(v.treeW)) S.treeW = clampTreeW(v.treeW);
+          S.treeCollapsed = !!v.collapsed;
+        }
+      } catch (e) { /* 存储不可用就用默认宽度 */ }
+    }
+    applyTreeLayout();
+  }
+
+  function clampTreeW(w) {
+    const ws = document.querySelector(".workspace");
+    const max = ws ? Math.max(TREE_W_MIN, Math.floor(ws.clientWidth * 0.5)) : TREE_W_MAX;
+    return Math.max(TREE_W_MIN, Math.min(TREE_W_MAX, Math.round(w), max));
+  }
+
+  // 拖手柄改宽度：pointer capture 保证移出按钮也继续跟踪，松手才落盘
+  function bindTreeResize() {
+    const handle = $("pane-resize");
+    if (!handle) return;
+    let dragging = false;
+    handle.addEventListener("pointerdown", (e) => {
+      if (S.treeCollapsed) return;                 // 折叠态手柄只负责展开，不拖
+      if (window.innerWidth <= 900) return;        // 窄屏单栏，没有可拖的两栏
+      dragging = true;
+      // setPointerCapture 在少数环境（jsdom、个别沙箱）不存在或抛错；缺了只是移出
+      // 手柄就跟丢，不该让整个拖拽失效，所以单独兜住。
+      try { handle.setPointerCapture(e.pointerId); } catch (err) { /* 无捕获也能拖 */ }
+      handle.classList.add("is-dragging");
+      const ws = document.querySelector(".workspace");
+      if (ws) ws.classList.add("is-resizing");
+      e.preventDefault();
+    });
+    handle.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      const ws = document.querySelector(".workspace");
+      if (!ws) return;
+      const left = ws.getBoundingClientRect().left;
+      S.treeW = clampTreeW(e.clientX - left);
+      applyTreeLayout();
+    });
+    const endDrag = (e) => {
+      if (!dragging) return;
+      dragging = false;
+      handle.classList.remove("is-dragging");
+      const ws = document.querySelector(".workspace");
+      if (ws) ws.classList.remove("is-resizing");
+      try { handle.releasePointerCapture(e.pointerId); } catch (err) { /* 已释放 */ }
+      saveTreeLayout();
+    };
+    handle.addEventListener("pointerup", endDrag);
+    handle.addEventListener("pointercancel", endDrag);
+  }
+
   // 回到上次打开的笔记；路径已不存在（被删/改名）就当没这回事
   async function restoreLastNote() {
     if (!canStorage() || S.note.path) return;
@@ -2393,6 +2489,8 @@
     dom.noc.hidden = true; dom.shell.hidden = false; dom.boot.hidden = true;
     setPane(window.innerWidth <= 900 ? "tree" : "editor");
     await loadViewMode();
+    await loadTreeLayout();
+    bindTreeResize();
     renderViewButtons();
     await refreshAll();
     await restoreLastNote();
@@ -2444,6 +2542,8 @@
     on("btn-new-note", "click", () => actionNewNote());
     on("btn-new-folder", "click", () => actionNewFolder());
     on("btn-refresh", "click", manualRefresh);
+    on("btn-collapse", "click", () => setTreeCollapsed(true));
+    on("btn-expand", "click", () => setTreeCollapsed(false));
     on("btn-more", "click", () => openMoreMenu(dom.btnMore));
     on("btn-export", "click", actionExport);
     on("btn-menu-tree", "click", () => setPane(S.pane === "tree" ? "editor" : "tree"));

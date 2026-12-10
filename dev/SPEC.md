@@ -309,3 +309,15 @@ sidecar 不主动推消息给 UI（协议里 sidecar 只应答请求），所以
 - **指纹基线**：`init` 连接就绪后和每次 `refreshTree()` 都把 `S.extFp` 设成当前树指纹，这样用户手动刷新不会让下一个 tick 误判"有变化"再刷一遍。
 - `pagehide` / `beforeunload` 里 `stopPolling()` 清掉定时器。
 - 轮询失败静默（不 `reportError`、不弹 toast），下一次 tick 自然重试——断连或瞬时 IO 错误不该反复打扰用户。
+
+### 7.3 目录栏宽度与折叠（可拖拽改宽 + 收起/展开）
+
+`.workspace` 是两栏 grid：`grid-template-columns: var(--tree-w, 268px) minmax(0, 1fr)`。目录栏宽度由 CSS 变量 `--tree-w` 控制，JS 写入。
+
+- **拖拽改宽**：栏间有个 `#pane-resize` 手柄（`.pane-resize`），absolute 定位贴在目录栏右缘（`left: var(--tree-w)`），宽 10px 命中区、中间 4px 抓握条，`cursor: col-resize`。pointerdown 进入拖拽 → pointermove 按 `e.clientX - workspace.left` 算新宽度 → pointerup 落盘。
+  - `setPointerCapture` **必须包 try/catch**：少数环境（jsdom、个别沙箱）没有这个 API 或会抛错，缺了只是移出手柄跟丢，不该让整个拖拽失效。
+  - 宽度夹在 `TREE_W_MIN=180`、`TREE_W_MAX=480`，且不超过 workspace 宽度的 50%（`clampTreeW`）。拖到超宽被静默夹住。
+- **折叠/展开**：tree-tools 里的 `#btn-collapse` 收起目录栏，折叠后目录栏收成 28px 竖条（`.shell[data-collapsed="1"]`），只留一个 `#btn-expand` 展开按钮（tree-tools 整块 `display:none`，别让一排按钮挤在竖条里）。折叠态手柄不再响应拖拽。
+- **持久化**：`LAYOUT_KEY + connectionId` 存 `{ treeW, collapsed }`，`init` 时 `loadTreeLayout()` 读回并 `applyTreeLayout()`。宽度与折叠态都按连接记，不同笔记库各记各的。
+- **窄屏（≤900px）**：单栏模式，`bindTreeResize` 里 `window.innerWidth <= 900` 直接 return，手柄不响应；折叠/展开按钮仍可用但视觉上被单栏覆盖。
+- 拖拽改宽的 pointermove 只改 CSS 变量 + 重设 grid，不触碰 `renderTree()`，所以拖动时目录树不重排、不闪。

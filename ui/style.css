@@ -194,9 +194,11 @@ body { overflow: hidden; }
 .banner-actions { display: flex; gap: 6px; }
 
 /* ── 两栏：目录树 + 编辑器 ─────────────────────────────── */
+/* 目录栏宽度可拖：--tree-w 由 JS 写入（拖手柄 / 折叠时置 0），落在 180..420px 之间 */
 .workspace {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(200px, 268px) minmax(0, 1fr);
+  grid-template-columns: var(--tree-w, 268px) minmax(0, 1fr);
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
@@ -205,6 +207,41 @@ body { overflow: hidden; }
 .pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
 .pane-tree { background: var(--md-muted); border-right: 1px solid var(--md-border); }
 .pane-main { background: var(--md-bg); }
+
+/* ── 栏间拖拽手柄 + 折叠态 ─────────────────────────────── */
+/* 手柄压在目录栏右缘：宽 10px 命中区，中间一条 4px 抓握条，hover/拖动时点亮 */
+.pane-resize {
+  position: absolute; top: 0; bottom: 0; left: var(--tree-w, 268px);
+  width: 10px; transform: translateX(-5px);
+  z-index: 5;
+  border: 0; padding: 0; margin: 0;
+  background: transparent; cursor: col-resize;
+  -webkit-app-region: no-drag;
+  touch-action: none;
+}
+.pane-resize::after {
+  content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 4px;
+  background: transparent; transition: background 120ms;
+}
+.pane-resize:hover::after, .pane-resize.is-dragging::after { background: var(--md-primary); }
+.workspace.is-resizing { cursor: col-resize; user-select: none; }
+.workspace.is-resizing .pane-resize { position: fixed; }
+
+/* 折叠：目录栏收到 0，右缘留一条 28px 竖条，露出「展开」按钮 */
+.shell[data-collapsed="1"] .workspace { grid-template-columns: 28px minmax(0, 1fr); }
+.shell[data-collapsed="1"] .pane-tree { border-right: 1px solid var(--md-border); overflow: hidden; }
+.shell[data-collapsed="1"] .pane-resize { left: 28px; cursor: default; }
+.shell[data-collapsed="1"] .pane-resize::after { background: transparent; }
+.btn-expand {
+  display: none; width: 26px; height: 26px; margin: 1px auto 0;
+  align-items: center; justify-content: center;
+  border: 1px solid transparent; border-radius: 7px;
+  background: transparent; color: var(--md-fg); cursor: pointer;
+  font-size: 15px; line-height: 1; padding: 0;
+}
+.btn-expand:hover { background: var(--md-hover); border-color: var(--md-border); }
+.shell[data-collapsed="1"] .btn-expand { display: inline-flex; }
+.shell[data-collapsed="1"] .tree-tools { display: none; }
 
 .pane-head {
   display: flex; align-items: center; gap: 6px;
