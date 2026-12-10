@@ -587,7 +587,9 @@ try {
     .dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
   await sleep(150);
   const renInput = doc.querySelector(".fs-inline-input");
-  ok("重命名走行内输入行", !!renInput && !renInput.closest(".modal-card")?.querySelector(".modal-title"),
+  // 内联输入行就在文件浏览器的 .modal-card.fs-card 里（那里有 .modal-title），
+  // 它要证明的是「不弹 showDialog 那种独立对话框」，而不是脱离 modal-card。
+  ok("重命名走行内输入行", !!renInput && !renInput.closest(".modal-card")?.querySelector(".modal-actions"),
     String(!!renInput));
   if (renInput) {
     renInput.value = "工作2";
@@ -624,6 +626,9 @@ try {
 
   // 剪切 → 粘贴：右键「工作」开它自己的菜单再点剪切，别依赖上一个用例留下的菜单状态
   // （内联重命名 / Esc 取消那两组跑完，剪贴板已被清空，打开的是空白菜单、里面没有「剪切」）
+  // 改回原名后 renderFsBrowser 是异步的，等「工作」行重新出现在列表里再取，别拿到 undefined
+  await waitFor(() => fsRows().some((r) => r.querySelector(".fs-name")?.textContent === "工作"),
+    "重命名后工作行重新出现", 6000);
   const workRowCut = fsRows().find((r) => r.querySelector(".fs-name")?.textContent === "工作");
   workRowCut.dispatchEvent(new win.MouseEvent("contextmenu", { bubbles: true, clientX: 100, clientY: 100 }));
   await sleep(80);
