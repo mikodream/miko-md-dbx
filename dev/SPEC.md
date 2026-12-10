@@ -296,3 +296,16 @@ Host 可能不传 `connectionId`：此时若只存在一个会话就用它，否
 - **视觉反馈**：悬停行加 `.is-drop-hover`（主色 14% 背景）；插入条是行内 `::after` 的 2px 主色条——同级 `.is-drop-sibling` + `.is-drop-before`/`.is-drop-after`（条占满整行，贴在行的上/下缘），下级 `.is-drop-child`（条从 `left:17px` 起，短一档＝再深一层）。非法落点用 `.is-drop-invalid`（危险色）。根目录落点用 `.tree.is-drop-root`。
 - **拒绝规则**：文件夹拖进自己或自己的子孙、落到它当前所在的目录 → 不执行，给 toast 说明原因。
 - 移动成功后刷新树、展开目标目录；被移动的正是当前打开的笔记（或因父目录被移动而受影响）时 `S.note.path` 跟着改而编辑器内容不动。内部拖拽必须 `stopPropagation()`，否则会冒泡到系统文件导入逻辑。
+
+### 7.2 外部变化轮询（AI 助手 / 外部编辑器改盘后界面自动跟上）
+
+sidecar 不主动推消息给 UI（协议里 sidecar 只应答请求），所以 AI 助手经 MCP 工具改盘、或用户在外部编辑器改文件时，UI 必须自己轮询才能看到。**轮询是纯 UI 行为，不新增协议方法。**
+
+- 周期 `POLL_MS = 2000`；`document.hidden` 为真时该 tick 直接返回（后台标签不轮询，省电也省 RPC）。
+- 每个 tick 做两件事：
+  1. `notes/tree` 取整棵树 → 算指纹 `treeFingerprint`（每个节点 `depth:path:kind:mtime:children数` 拼接）。指纹和上次不同才写回 `S.tree` 并 `renderTree()`——没变化不重绘。
+  2. `syncCurrentWithDisk()`：当前打开的笔记若磁盘 `modifiedAt` 变了，本地干净就静默 `reloadCurrent(true)`，有未保存改动只 `showBanner("conflict")` 不覆盖。
+- **跳过条件**（这些 tick 直接 return，绝不在用户操作中途换内容）：`S.pollBusy`（上一次还没回来）、无 `connectionId`、`document.hidden`、拖拽中（`S.drag`/`S.dragDepth`）、「更多」/右键菜单开着（`S.menuAnchor`）、搜索模态有结果、有在途保存（`S.savingHandle`）。
+- **指纹基线**：`init` 连接就绪后和每次 `refreshTree()` 都把 `S.extFp` 设成当前树指纹，这样用户手动刷新不会让下一个 tick 误判"有变化"再刷一遍。
+- `pagehide` / `beforeunload` 里 `stopPolling()` 清掉定时器。
+- 轮询失败静默（不 `reportError`、不弹 toast），下一次 tick 自然重试——断连或瞬时 IO 错误不该反复打扰用户。

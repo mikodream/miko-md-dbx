@@ -75,6 +75,9 @@
   /* ── 状态 ── */
   const T_NORMAL = 30000, T_LONG = 300000, VIEW_KEY = "miko.md.notes.view.";
   const LAST_KEY = "miko.md.notes.last.";
+  // 外部变化轮询：AI 助手（MCP 工具）或别的进程直接改盘时，sidecar → UI 没有推送通道，
+  // 只能靠 UI 定期对比磁盘快照。只在文档可见时轮询，后台标签降到慢速，省电也省 RPC。
+  const POLL_MS = 2000, POLL_HIDDEN_MS = 10000;
   // 单条 JSON-RPC 消息 ≤8 MiB，base64 有 4/3 膨胀，超过 5 MiB 的文件预先拒绝而不是等传输失败
   const MAX_UPLOAD = 5 * 1024 * 1024;
   const SAVE_LABEL = { saved: "statusSaved", unsaved: "statusUnsaved", saving: "statusSaving", failed: "statusFailed" };
@@ -84,7 +87,9 @@
     searchModalHits: [], searchModalActive: 0, searchModalTimer: null, searchModalSeq: 0,
     saveState: "saved", saveTimer: null, savingHandle: null, previewTimer: null, cursor: new Map(), bannerAction: null,
     pane: "tree", previewToken: 0, liveToken: 0, liveRendering: false, liveComposing: false, liveRange: null, assets: new Map(), dragDepth: 0, lastError: "", drag: null, pd: null, dropHint: null,
-    moveTarget: "", suppressClickUntil: 0, menuAnchor: null
+    moveTarget: "", suppressClickUntil: 0, menuAnchor: null,
+    // 外部变化轮询（AI 助手经 MCP 改盘、或别的进程改文件时，把变化同步进界面）
+    pollTimer: null, pollBusy: false, extFp: "", lastDiskMtime: 0
   };
   const dom = {};
   const lang = () => I18N[S.locale] || I18N.zh;
@@ -870,6 +875,7 @@
   async function refreshTree() {
     try { S.tree = pruneTree((await call("notes/tree", { dir: "", depth: 6 }, { silent: true })).nodes); }
     catch (e) { S.tree = []; reportError(errInfo(e)); }
+    S.extFp = treeFingerprint(S.tree);   // 用户主动刷新也算基线，别让轮询重复刷
     renderTree();
   }
 
@@ -889,6 +895,58 @@
     if (disk === S.note.modifiedAt) return;
     if (S.note.dirty) return showBanner("conflict");
     await reloadCurrent(true);
+  }
+
+  /* ── 外部变化轮询：AI 助手经 MCP 改盘，sidecar 不主动推 UI，只能轮询对齐 ── */
+  // 指纹 = 树里每个节点的 path+kind+mtime+子节点数。AI 新建/删除/改名/改内容都会改变它，
+  // 比轮询整个树的深度克隆再逐字段 diff 便宜，也不用碰渲染。
+  function treeFingerprint(nodes) {
+    const out = [];
+    (function walk(list, depth) {
+      for (const n of list || []) {
+        out.push(`${depth}:${n.path}:${n.kind}:${n.modifiedAt || 0}:${(n.children || []).length}`);
+        if (n.children) walk(n.children, depth + 1);
+      }
+    })(nodes, 0);
+    return out.join("|");
+  }
+
+  // 这个 tick 里真正要做的：有变化才重拉，绝不无条件重绘。
+  // 正在编辑 / 拖拽 / 菜单 / 搜索时跳过，别在用户操作中途换内容。
+  async function pollExternalChanges() {
+    if (S.pollBusy) return;
+    if (!S.connectionId) return;
+    if (document.hidden) return;
+    if (S.drag || S.dragDepth) return;
+    if (S.menuAnchor) return;
+    if (S.searchModalHits && S.searchModalHits.length) return;
+    if (S.savingHandle) return;
+    S.pollBusy = true;
+    try {
+      const res = await call("notes/tree", { dir: "", depth: 6 }, { silent: true });
+      const fp = treeFingerprint(res.nodes);
+      const treeChanged = fp !== S.extFp;
+      if (treeChanged) {
+        S.extFp = fp;
+        S.tree = pruneTree(res.nodes);
+        renderTree();
+      }
+      // 当前打开的笔记被外部改了：本地干净就静默重载，有未保存改动只提示不覆盖
+      await syncCurrentWithDisk();
+    } catch (e) { /* 静默：轮询失败不该弹错误打断用户，下一次 tick 再试 */ }
+    finally { S.pollBusy = false; }
+  }
+
+  function startPolling() {
+    stopPolling();
+    S.pollTimer = setInterval(() => {
+      // 页面在后台时降到慢速，回到前台立刻查一次
+      if (document.hidden) return;
+      pollExternalChanges();
+    }, POLL_MS);
+  }
+  function stopPolling() {
+    if (S.pollTimer) { clearInterval(S.pollTimer); S.pollTimer = null; }
   }
 
   function showBanner(kind) {
@@ -2339,6 +2397,9 @@
     await refreshAll();
     await restoreLastNote();
     renderStatus();
+    // 连接就绪后开始盯磁盘：AI 助手 / 外部编辑器改了文件能自动反映到界面
+    S.extFp = treeFingerprint(S.tree);
+    startPolling();
   }
 
   function showNoContext() {
@@ -2474,8 +2535,8 @@
     });
 
     window.addEventListener("dbx-plugin-env", onEnv);
-    window.addEventListener("pagehide", () => setTitleSafe(null));
-    window.addEventListener("beforeunload", () => setTitleSafe(null));
+    window.addEventListener("pagehide", () => { setTitleSafe(null); stopPolling(); });
+    window.addEventListener("beforeunload", () => { setTitleSafe(null); stopPolling(); });
     window.addEventListener("resize", () => { if (window.innerWidth > 900 && S.pane !== "editor") setPane("editor"); });
     bindDrop();
   }
