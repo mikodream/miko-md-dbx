@@ -630,6 +630,10 @@ try {
 
   // 剪切 → 粘贴：右键「工作」开它自己的菜单再点剪切，别依赖上一个用例留下的菜单状态
   // （内联重命名 / Esc 取消那两组跑完，剪贴板已被清空，打开的是空白菜单、里面没有「剪切」）
+  // Esc 取消新建触发的 renderFsBrowser 是异步的：先清空列表再填充，输入行消失时列表可能还是空的。
+  // 等「工作」行重新出现再取。
+  await waitFor(() => fsRows().some((r) => r.querySelector(".fs-name")?.textContent === "工作"),
+    "剪切前工作行出现", 6000);
   const workRowCut = fsRows().find((r) => r.querySelector(".fs-name")?.textContent === "工作");
   ok("剪切前工作行存在", !!workRowCut,
     "crumb=" + fsCrumb() + " hidden=" + $("#modal-root").hidden + " names=" + JSON.stringify(fsNames()));
