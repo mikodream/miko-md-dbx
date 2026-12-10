@@ -297,6 +297,19 @@ Host 可能不传 `connectionId`：此时若只存在一个会话就用它，否
 - **拒绝规则**：文件夹拖进自己或自己的子孙、落到它当前所在的目录 → 不执行，给 toast 说明原因。
 - 移动成功后刷新树、展开目标目录；被移动的正是当前打开的笔记（或因父目录被移动而受影响）时 `S.note.path` 跟着改而编辑器内容不动。内部拖拽必须 `stopPropagation()`，否则会冒泡到系统文件导入逻辑。
 
+#### 外部文件拖放（从系统拖进工作台）
+
+- **两套拖拽必须都绑**：`bindDrop()` 里无条件调用 `bindTreeDrag()` + `bindExternalFileDrop()`。早期实现写了 `if (有 fileTransfer.onDrop) { ...; return; }`，宿主一提供 `onDrop` 就把 `bindTreeDrag()` 短路掉，表现为「目录树突然拖不动了」。两者互不相干，不要再用 `return` 跳过其中一个。
+- **落点决定行为**（`S.fileHint`）：
+  - 指针在 `.pane-tree` 内 → 复用 7.1 的三档几何（`resolveDropTarget`，与树内移动同一套），把 `mode` 判成目录；**拖到文件夹行中间 1/3 = 导入进这个目录**，落在行上/下缘 = 导入到它的父目录，空白处 = 根目录。
+  - 指针在 `.pane-main` 内 → `{ mode: "editor" }`，**只临时打开**，不移动、不落盘、不进树。
+- **导入到指定目录**：`handleDropFiles(files, targetDir, "vault")` → `importItems(items, targetDir)` → `notes/importFile({ targetDir, relativePath })`。后端 `joinRel(targetDir, relativePath)` 负责拼路径，重名自动 `uniqueRelPath`，不需要 UI 侧去重。
+- **临时打开**（`openEphemeral`）：把文件内容直接读进一个新标签页，标签页打 `ephemeral: true`，`path` 用 `"\u0000ext/..."` 这样一个绝不与真实库路径冲突的占位串。
+  - `rememberLast` 必须跳过 `\u0000` 开头的路径，否则下次启动会去恢复一个不存在的笔记。
+  - `syncCurrentWithDisk` 必须跳过 `ephemeral` 标签页，否则 `diskModifiedAt` 拿到 `null` 会误判成「笔记被删除」并弹横幅。
+  - 用户真要保存时走 `saveNote` 里的 `ephemeral` 分支 → `commitEphemeral()`：用 `notes/importFile` 把它落成真笔记，再把标签页换成真实 `path`。
+  - `ephemeral` 标签页上贴图片会被拒绝（`saveFirst` 提示）——`notes/saveImage` 要按笔记路径算相对路径，占位路径没有意义。
+
 ### 7.2 外部变化轮询（AI 助手 / 外部编辑器改盘后界面自动跟上）
 
 sidecar 不主动推消息给 UI（协议里 sidecar 只应答请求），所以 AI 助手经 MCP 工具改盘、或用户在外部编辑器改文件时，UI 必须自己轮询才能看到。**轮询是纯 UI 行为，不新增协议方法。**

@@ -31,7 +31,7 @@
       backupRunning: "正在备份…", backupDone: "备份完成：{name}", restoreTitle: "恢复备份", restoreRunning: "正在恢复…",
       restoreBody: "把 zip 里的笔记恢复到笔记库。建议先做一次备份。", overwriteLabel: "覆盖同名文件",
       restoreDone: "恢复完成：{restored} 个，跳过 {skipped} 个", cancelled: "已取消", importDone: "已导入 {n} 个文件",
-      importSkipped: "跳过 {n} 个（不是 Markdown）", noNote: "先打开一篇笔记", imageInserted: "已插入图片 {name}", imagePathLabel: "图片相对路径",
+      importSkipped: "跳过 {n} 个（不是 Markdown）", noNote: "先打开一篇笔记", saveFirst: "临时打开的文件先保存成笔记，再放图片", imageInserted: "已插入图片 {name}", imagePathLabel: "图片相对路径",
       fileTooLarge: "文件太大，单条消息放不下（上限约 5 MB）：{name}",
       errors: { VAULT_NOT_FOUND: "笔记库目录不存在", VAULT_NOT_DIR: "笔记库路径不是目录", PATH_INVALID: "路径不合法",
         PATH_OUTSIDE_VAULT: "路径超出笔记库范围", NOT_FOUND: "找不到文件", ALREADY_EXISTS: "同名文件已存在",
@@ -64,7 +64,7 @@
       backupRunning: "Backing up…", backupDone: "Backup finished: {name}", restoreTitle: "Restore backup", restoreRunning: "Restoring…",
       restoreBody: "Restore the notes inside the zip into the vault. A fresh backup first is a good idea.", overwriteLabel: "Overwrite files with the same name",
       restoreDone: "Restored {restored}, skipped {skipped}", cancelled: "Cancelled", importDone: "Imported {n} file(s)",
-      importSkipped: "Skipped {n} file(s) (not Markdown)", noNote: "Open a note first", imageInserted: "Inserted image {name}", imagePathLabel: "Image relative path",
+      importSkipped: "Skipped {n} file(s) (not Markdown)", noNote: "Open a note first", saveFirst: "Save the temporarily opened file as a note before dropping images", imageInserted: "Inserted image {name}", imagePathLabel: "Image relative path",
       fileTooLarge: "File too large for one message (about 5 MB max): {name}",
       errors: { VAULT_NOT_FOUND: "The vault folder does not exist", VAULT_NOT_DIR: "The vault path is not a folder", PATH_INVALID: "Invalid path",
         PATH_OUTSIDE_VAULT: "Path escapes the vault", NOT_FOUND: "File not found", ALREADY_EXISTS: "A file with that name already exists",
@@ -91,7 +91,7 @@
     note: { path: "", name: "", modifiedAt: 0, dirty: false }, tabs: [], hits: null, searchTimer: null, viewMode: "split", autoSave: true,
     searchModalHits: [], searchModalActive: 0, searchModalTimer: null, searchModalSeq: 0,
     saveState: "saved", saveTimer: null, savingHandle: null, previewTimer: null, cursor: new Map(), bannerAction: null,
-    pane: "tree", previewToken: 0, liveToken: 0, liveRendering: false, liveComposing: false, liveRange: null, assets: new Map(), dragDepth: 0, lastError: "", drag: null, pd: null, dropHint: null,
+    pane: "tree", previewToken: 0, liveToken: 0, liveRendering: false, liveComposing: false, liveRange: null, assets: new Map(), dragDepth: 0, lastError: "", drag: null, pd: null, dropHint: null, fileHint: null,
     moveTarget: "", suppressClickUntil: 0, menuAnchor: null,
     // 目录栏宽度与折叠态（按连接持久化，键 LAYOUT_KEY + connectionId）
     treeW: 268, treeCollapsed: false,
@@ -759,31 +759,27 @@
     return node && node.closest ? node.closest(".tree-row") : null;
   }
 
-  // 指针在目标行内的垂直位置决定三档：上 1/3 = 放到同级（父目录）、下 1/3 = 同级、
-  // 中间 1/3 = 放进这个文件夹（下级）。不在任何行上 = 根目录。
-  function hintFor(rowEl, clientY) {
-    const drag = S.drag;
-    if (!drag) return null;
-    if (!rowEl) {
-      const ok = canDropInto(drag, "");
-      return { row: null, targetDir: "", mode: "root", valid: ok, reason: ok ? "" : dropRejectReason(drag, "") };
-    }
+  // 指针在目标行内的垂直位置决定三档：上/下 1/3 = 同级（放父目录）、中间 1/3 = 放进这个文件夹。
+  // 不在任何行上 = 根目录。这段几何计算与"拖的是什么"无关，树内移动和外部文件拖放共用。
+  function resolveDropTarget(rowEl, clientY) {
+    if (!rowEl) return { row: null, targetDir: "", mode: "root" };
     const path = rowEl.dataset.path || "";
     const kind = rowEl.dataset.kind || "";
     const rect = rowEl.getBoundingClientRect ? rowEl.getBoundingClientRect() : { top: 0, height: 0 };
     const h = rect.height || 0;
     // 没有布局信息（测试环境）时按"放进这个文件夹"处理
     const ratio = h > 0 ? (clientY - rect.top) / h : 0.5;
-    let mode, targetDir;
-    if (kind === "dir" && ratio > 0.3 && ratio < 0.7) {
-      mode = "child";
-      targetDir = path;
-    } else {
-      mode = ratio < 0.5 ? "sibling-before" : "sibling-after";
-      targetDir = dirname(path);
-    }
-    const valid = canDropInto(drag, targetDir);
-    return { row: rowEl, targetDir, mode, valid, reason: valid ? "" : dropRejectReason(drag, targetDir) };
+    if (kind === "dir" && ratio > 0.3 && ratio < 0.7) return { row: rowEl, targetDir: path, mode: "child" };
+    return { row: rowEl, targetDir: dirname(path), mode: ratio < 0.5 ? "sibling-before" : "sibling-after" };
+  }
+
+  // 树内移动用：在几何落点上再判一次合法性
+  function hintFor(rowEl, clientY) {
+    const drag = S.drag;
+    if (!drag) return null;
+    const t0 = resolveDropTarget(rowEl, clientY);
+    const valid = canDropInto(drag, t0.targetDir);
+    return { row: t0.row, targetDir: t0.targetDir, mode: t0.mode, valid, reason: valid ? "" : dropRejectReason(drag, t0.targetDir) };
   }
 
   function paintDropHint(hint) {
@@ -927,6 +923,7 @@
   // 刷新时对齐磁盘：本地干净就静默重载，有未保存改动才打断用户
   async function syncCurrentWithDisk() {
     if (!S.note.path) return;
+    if (S.note.ephemeral) return;            // 临时打开的外部文件不在库里，没有"磁盘状态"可对齐
     const disk = await diskModifiedAt(S.note.path);
     if (disk == null) return showBanner("deleted");
     if (disk === S.note.modifiedAt) return;
@@ -1511,6 +1508,22 @@
     } catch (e) { if (e && e.code === "NOT_A_NOTE") toast(t("errors").NOT_A_NOTE, "error"); }
   }
 
+  // 外部文件临时打开：内容直接进标签页，不写进笔记库（不落盘、不进树）。
+  // 标签页打 ephemeral 标记，保存时要先落盘才知道路径。
+  function openEphemeral(name, content) {
+    const tempPath = "\u0000ext/" + name + ":" + Date.now();   // 不会与真实库路径冲突
+    flushSave();
+    syncActiveTab();
+    const tab = {
+      path: tempPath, name, modifiedAt: 0, dirty: false,
+      content: String(content || ""), ephemeral: true, extName: name
+    };
+    S.tabs.push(tab);
+    activateTab(tab, null);
+    renderTree();
+    return tab;
+  }
+
   async function reloadCurrent(silent) {
     if (!S.note.path) return;
     try {
@@ -1541,6 +1554,8 @@
     if (!S.note.path) return true;
     if (S.savingHandle) return S.savingHandle;
     if (!S.note.dirty && !force) return true;
+    // 临时打开的外部文件不在库里，直接写会失败：先把它落成笔记，拿到真实路径再正常保存
+    if (S.note.ephemeral) return commitEphemeral();
     const path = S.note.path, content = dom.editor.value, expected = S.note.modifiedAt;
     setSaveState("saving");
     S.savingHandle = (async () => {
@@ -1563,6 +1578,38 @@
     return S.savingHandle;
   }
 
+  // 把"临时打开的外部文件"落成真笔记：导入到库里，标签页换成真实路径
+  async function commitEphemeral() {
+    const tab = S.note;
+    if (!tab || !tab.ephemeral) return true;
+    const content = dom.editor.value;
+    setSaveState("saving");
+    try {
+      const bytes = new TextEncoder().encode(content);
+      const res = await call("notes/importFile", {
+        name: tab.extName || tab.name || "未命名.md",
+        relativePath: tab.extName || tab.name || "未命名.md",
+        targetDir: "",
+        dataBase64: bytesToBase64(bytes)
+      }, { timeoutMs: T_LONG });
+      tab.path = res.path;
+      tab.name = res.name || tab.name;
+      tab.modifiedAt = res.modifiedAt || 0;
+      tab.content = content;
+      tab.dirty = false;
+      tab.ephemeral = false;
+      delete tab.extName;
+      setSaveState("saved");
+      await refreshTree();
+      toast(t("importDone", { n: 1 }), "ok");
+      return true;
+    } catch (e) {
+      setSaveState("failed");
+      reportError(errInfo(e));
+      return false;
+    }
+  }
+
   async function flushSave() {
     clearTimeout(S.saveTimer);
     S.saveTimer = null;
@@ -1576,9 +1623,11 @@
     S.saveTimer = null;
     if (S.savingHandle) await S.savingHandle;
     const active = S.note;
-    if (active && active.dirty) await saveNote(true);
+    // 临时打开的外部文件不在这里落盘：切标签/关标签不该把"只是看看"的文件悄悄写进库。
+    // 真要留下，走显式保存（Ctrl+S / 自动保存）→ saveNote 里的 commitEphemeral 分支。
+    if (active && active.dirty && !active.ephemeral) await saveNote(true);
     for (const tab of S.tabs) {
-      if (tab === active || !tab.dirty || !tab.path) continue;
+      if (tab === active || !tab.dirty || !tab.path || tab.ephemeral) continue;
       try {
         const res = await call("notes/write", { path: tab.path, content: tab.content, expectedModifiedAt: tab.modifiedAt });
         tab.modifiedAt = res.modifiedAt;
@@ -1804,8 +1853,9 @@
   }
 
   /* ── 导入 ── */
-  async function importItems(items) {
+  async function importItems(items, targetDir) {
     if (!items.length) return;
+    const dir = String(targetDir || "");
     const prog = showProgress(t("importing"), null), opened = [];
     let imported = 0, skipped = 0;
     try {
@@ -1815,8 +1865,9 @@
         const it = items[i];
         if (it.bytes.length > MAX_UPLOAD) { skipped++; continue; }
         try {
+          // targetDir 非空时导入到那个目录下（后端 joinRel 拼相对路径）
           const res = await call("notes/importFile", {
-            name: it.name, relativePath: it.relativePath || "", dataBase64: bytesToBase64(it.bytes)
+            name: it.name, relativePath: it.relativePath || "", targetDir: dir, dataBase64: bytesToBase64(it.bytes)
           }, { timeoutMs: T_LONG });
           imported++;
           if (isMarkdownName(res.path)) opened.push(res.path);
@@ -2020,9 +2071,12 @@
   const setDropActive = (active) => { dom.dropOverlay.hidden = !active; dom.shell.classList.toggle("is-dropping", !!active); };
   const classifyDrop = (name, ct) => (isImageName(name, ct) ? "image" : isMarkdownName(name) ? "note" : "skip");
 
-  async function handleDropFiles(files) {
+  // targetDir: 落到目录树的哪个目录（"", 即根目录）；mode: "vault" 导入进库 / "open" 只临时打开
+  async function handleDropFiles(files, targetDir, mode) {
     const list = Array.from(files || []);
     if (!list.length) return;
+    const dir = String(targetDir || "");
+    const justOpen = mode === "open";
     const images = [], notes = [];
     let skipped = 0;
     const prog = showProgress(t("importing"), null);
@@ -2040,9 +2094,18 @@
         await cancelHandle(f.handleId);
       }
       prog.close();
+      // 拖到编辑器 = 临时打开：只把内容读进标签页，不写库、不进树
+      if (justOpen) {
+        const md = notes.shift();
+        if (!md) { if (skipped) toast(t("importSkipped", { n: skipped }), "error"); return; }
+        openEphemeral(md.name, new TextDecoder().decode(md.bytes));
+        if (skipped) toast(t("importSkipped", { n: skipped }), "error");
+        return;
+      }
       let inserted = 0;
       for (const img of images) {
         if (!S.note.path) { toast(t("noNote"), "error"); break; }
+        if (S.note.ephemeral) { toast(t("saveFirst"), "error"); break; }
         if (img.bytes.length > MAX_UPLOAD) { toast(t("fileTooLarge", { name: img.name }), "error"); continue; }
         try {
           const res = await call("notes/saveImage", {
@@ -2052,35 +2115,93 @@
           inserted++;
         } catch (e) { /* 已提示 */ }
       }
-      if (notes.length) await importItems(notes);
+      if (notes.length) await importItems(notes, dir);
       else if (inserted) await refreshTree();
       if (skipped) toast(t("importSkipped", { n: skipped }), "error");
     } catch (e) { prog.close(); reportError(errInfo(e)); }
   }
 
   function bindDrop() {
-    const api = ft();
-    if (api && canFT("drop") && typeof api.onDrop === "function") {
-      api.onDrop(async (files) => { setDropActive(false); await handleDropFiles(files); });
-      if (typeof api.onDragState === "function") api.onDragState((a) => setDropActive(!!a));
-      return;
-    }
+    // 树内拖拽移动必须无条件绑定：早期实现里这里被 fileTransfer 分支 return 掉了，
+    // 有宿主 onDrop 时目录树就再也拖不动。两件事互不相干，都要绑。
     bindTreeDrag();
+    bindExternalFileDrop();
+  }
 
-    // 没有 fileTransfer 时退化到原生 dataTransfer.files
+  // 外部文件拖放：落到目录树某行 = 导进那个目录；落到编辑器 = 临时打开（不移动、不入库）
+  function bindExternalFileDrop() {
+    let hint = null;
+    const setHint = (next) => {
+      if (next === hint) return;
+      hint = next;
+      clearDropHints();
+      if (!hint) return;
+      if (!hint.row) { dom.tree.classList.add("is-drop-root"); return; }
+      hint.row.classList.add("is-drop-hover");
+      if (hint.mode === "child") hint.row.classList.add("is-drop-child");
+      else {
+        hint.row.classList.add("is-drop-sibling");
+        hint.row.classList.add(hint.mode === "sibling-before" ? "is-drop-before" : "is-drop-after");
+      }
+    };
+    const overTree = (x, y) => {
+      const el0 = document.elementFromPoint ? document.elementFromPoint(x, y) : null;
+      if (!el0) return null;
+      const row = el0.closest ? el0.closest(".tree-row") : null;
+      if (row) return resolveDropTarget(row, y);
+      return el0.closest && el0.closest(".pane-tree") ? { row: null, targetDir: "", mode: "root" } : null;
+    };
+
+    const api = ft();
+    const hostHandles = api && canFT("drop") && typeof api.onDrop === "function";
+    if (hostHandles) {
+      // 宿主把文件交给我们时，用最后一次悬停判定出的落点决定"进哪个目录 / 只是打开"
+      api.onDrop(async (files) => {
+        const h = S.fileHint;
+        setDropActive(false); setHint(null); S.fileHint = null;
+        if (!h) { await handleDropFiles(files, "", "open"); return; }
+        if (h.mode === "editor") { await handleDropFiles(files, "", "open"); return; }
+        await handleDropFiles(files, h.targetDir || "", "vault");
+      });
+      if (typeof api.onDragState === "function") api.onDragState((a) => setDropActive(!!a));
+    }
+
     const zone = dom.shell;
-    zone.addEventListener("dragenter", (e) => { e.preventDefault(); S.dragDepth++; setDropActive(true); });
-    zone.addEventListener("dragover", (e) => { e.preventDefault(); });
+    zone.addEventListener("dragenter", (e) => {
+      if (S.drag) return;                      // 树内拖拽，不掺和
+      e.preventDefault(); S.dragDepth++; setDropActive(true);
+    });
+    zone.addEventListener("dragover", (e) => {
+      if (S.drag) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+      const main = dom.shell.querySelector(".pane-main");
+      const el0 = document.elementFromPoint ? document.elementFromPoint(e.clientX, e.clientY) : null;
+      // 悬停判定：目录树里按行算落点；编辑器区就是"临时打开"
+      if (el0 && main && main.contains(el0)) {
+        S.fileHint = { mode: "editor", targetDir: "" };
+        setHint(null);
+      } else {
+        S.fileHint = overTree(e.clientX, e.clientY);
+        setHint(S.fileHint && S.fileHint.mode !== "editor" ? S.fileHint : null);
+      }
+    });
     zone.addEventListener("dragleave", (e) => {
+      if (S.drag) return;
       e.preventDefault();
       S.dragDepth = Math.max(0, S.dragDepth - 1);
-      if (!S.dragDepth) setDropActive(false);
+      if (!S.dragDepth) { setDropActive(false); setHint(null); S.fileHint = null; }
     });
     zone.addEventListener("drop", async (e) => {
       if (S.drag) return;                      // 树内拖动移动，不当文件导入
       e.preventDefault();
       S.dragDepth = 0; setDropActive(false);
-      if (e.dataTransfer) await handleDropFiles(Array.from(e.dataTransfer.files || []));
+      const h = S.fileHint;
+      setHint(null); S.fileHint = null;
+      const files = e.dataTransfer ? Array.from(e.dataTransfer.files || []) : [];
+      if (!files.length) return;
+      if (!h || h.mode === "editor") { await handleDropFiles(files, "", "open"); return; }
+      await handleDropFiles(files, h.targetDir || "", "vault");
     });
   }
 
@@ -2221,6 +2342,8 @@
 
   function rememberLast(path) {
     if (!canStorage()) return;
+    // 临时打开的外部文件没有库内路径，别记进去（下次启动恢复不出来）
+    if (!path || path.charAt(0) === "\u0000") return;
     try { plugin().storage.set(LAST_KEY + S.connectionId, path || ""); } catch (e) { /* 存储不可用就不记 */ }
   }
 
