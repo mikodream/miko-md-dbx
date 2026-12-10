@@ -10,7 +10,7 @@
       searchPlaceholder: "搜索笔记标题或内容…", searchHint: "↑↓ 选择 · Enter 打开 · Esc 关闭", searchEmptyHint: "输入关键字搜索笔记标题或内容",
       nameMatch: "文件名", newNote: "新建笔记", newFolder: "新建文件夹", importMd: "导入 .md", importFolder: "导入文件夹",
       resizePane: "拖动调整目录栏宽度", collapsePane: "收起目录栏", expandPane: "展开目录栏",
-      backup: "备份", restore: "恢复", openFs: "文件浏览器", refresh: "刷新", more: "更多", exportNote: "导出", treeTitle: "目录", backToTree: "返回目录", resultsTitle: "搜索结果", clearSearch: "清除", closeTab: "关闭标签",
+      backup: "备份", restore: "恢复", openFs: "文件浏览器", refresh: "刷新", more: "更多", exportNote: "导出", treeTitle: "目录", resultsTitle: "搜索结果", clearSearch: "清除", closeTab: "关闭标签",
       viewEdit: "实时", viewSplit: "分屏", viewPreview: "阅读", treeEmpty: "笔记库还是空的", listEmpty: "从左边目录树选一篇笔记",
       movedTo: "已移动到 {dir}", moveSelf: "不能移动到它自己或它的子目录", moveSameDir: "已经在这个目录里了", noResults: "没有匹配的内容",
       statusSaved: "已保存", statusUnsaved: "未保存", statusSaving: "保存中…", statusFailed: "保存失败", autoSave: "自动保存", words: "字",
@@ -43,7 +43,7 @@
       searchPlaceholder: "Search titles or content…", searchHint: "↑↓ Navigate · Enter Open · Esc Close", searchEmptyHint: "Type to search note titles or content",
       nameMatch: "Filename", newNote: "New note", newFolder: "New folder", importMd: "Import .md", importFolder: "Import folder",
       resizePane: "Drag to resize the folder pane", collapsePane: "Collapse folder pane", expandPane: "Expand folder pane",
-      backup: "Backup", restore: "Restore", openFs: "File browser", refresh: "Refresh", more: "More", exportNote: "Export", treeTitle: "Folders", backToTree: "Back to folders", resultsTitle: "Results", clearSearch: "Clear", closeTab: "Close tab",
+      backup: "Backup", restore: "Restore", openFs: "File browser", refresh: "Refresh", more: "More", exportNote: "Export", treeTitle: "Folders", resultsTitle: "Results", clearSearch: "Clear", closeTab: "Close tab",
       viewEdit: "Live (WYSIWYG)", viewSplit: "Split", viewPreview: "Reading", treeEmpty: "The vault is empty", listEmpty: "Pick a note from the folder tree",
       movedTo: "Moved to {dir}", moveSelf: "Cannot move a folder into itself", moveSameDir: "Already in this folder", noResults: "No matches",
       statusSaved: "Saved", statusUnsaved: "Unsaved", statusSaving: "Saving…", statusFailed: "Save failed", autoSave: "Auto save", words: "words",
@@ -1465,7 +1465,7 @@
     setTitleSafe(tab.name);
     expandAncestors(tab.path);
     rememberLast(tab.path);
-    renderDocTitle(); renderTree(); renderPreview(); renderLive(); restoreCursor(tab.path); renderStatus(); setPane("editor");
+    renderDocTitle(); renderTree(); renderPreview(); renderLive(); restoreCursor(tab.path); renderStatus();
     if (opts && opts.line) revealLine(opts.line);
   }
 
@@ -2252,7 +2252,6 @@
     let dragging = false;
     handle.addEventListener("pointerdown", (e) => {
       if (S.treeCollapsed) return;                 // 折叠态手柄只负责展开，不拖
-      if (window.innerWidth <= 900) return;        // 窄屏单栏，没有可拖的两栏
       dragging = true;
       // setPointerCapture 在少数环境（jsdom、个别沙箱）不存在或抛错；缺了只是移出
       // 手柄就跟丢，不该让整个拖拽失效，所以单独兜住。
@@ -2295,8 +2294,6 @@
     await openNote(last);
   }
 
-  const setPane = (pane) => { S.pane = pane; dom.shell.dataset.pane = pane; };
-
   // 打开一篇笔记时把它的父目录都展开，否则树上看不到当前位置
   function expandAncestors(path) {
     const parts = String(path || "").split("/").slice(0, -1);
@@ -2315,7 +2312,7 @@
       if (!q) { S.hits = null; renderTree(); renderTopbar(); return; }
       try { S.hits = (await call("notes/search", { query: q, limit: 50 }, { silent: true })).hits || []; }
       catch (e) { S.hits = []; }
-      renderTree(); renderTopbar(); setPane("tree");
+      renderTree(); renderTopbar();
     }, 280);
   }
 
@@ -2487,7 +2484,6 @@
     renderTree();
     if (!conn) return showNoContext();
     dom.noc.hidden = true; dom.shell.hidden = false; dom.boot.hidden = true;
-    setPane(window.innerWidth <= 900 ? "tree" : "editor");
     await loadViewMode();
     await loadTreeLayout();
     bindTreeResize();
@@ -2517,7 +2513,6 @@
     dom.noc = dom.nocontext; dom.exportBtn = dom.btnExport; dom.autoSaveInput = dom.autoSave;
     dom.btnNewNote = $("btn-new-note"); dom.btnNewFolder = $("btn-new-folder");
     dom.btnMore = $("btn-more");
-    dom.btnBackTree = $("btn-back-tree"); dom.btnMenuTree = $("btn-menu-tree");
     dom.viewSwitch = document.querySelector(".view-switch");
     dom.viewButtons = Array.from(document.querySelectorAll(".view-switch input[type=radio]"));
   }
@@ -2546,8 +2541,6 @@
     on("btn-expand", "click", () => setTreeCollapsed(false));
     on("btn-more", "click", () => openMoreMenu(dom.btnMore));
     on("btn-export", "click", actionExport);
-    on("btn-menu-tree", "click", () => setPane(S.pane === "tree" ? "editor" : "tree"));
-    on("btn-back-tree", "click", () => setPane("tree"));
     on("ph-create", "click", () => actionNewNote(""));
     on("ph-import", "click", actionImportMd);
     on("noc-copy", "click", () => copyText(S.connectionId || "miko.md.notes.workbench"));
@@ -2637,7 +2630,6 @@
     window.addEventListener("dbx-plugin-env", onEnv);
     window.addEventListener("pagehide", () => { setTitleSafe(null); stopPolling(); });
     window.addEventListener("beforeunload", () => { setTitleSafe(null); stopPolling(); });
-    window.addEventListener("resize", () => { if (window.innerWidth > 900 && S.pane !== "editor") setPane("editor"); });
     bindDrop();
   }
 

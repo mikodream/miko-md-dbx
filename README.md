@@ -48,8 +48,6 @@ dbx-plugin package . --target darwin-arm64     # 生成 dist/miko.md.notes-<版�
 
 ![暗色主题](docs/workbench-dark.png)
 
-![窄屏](docs/workbench-narrow.png)
-
 ### mdnotes:// 虚拟文件系统
 
 `filesystem-provider` 的根是 `mdnotes://vault/`，映射到笔记库目录：

@@ -684,15 +684,10 @@ p:first-child, h1:first-child, h2:first-child { margin-top: 0; }
 /* 拖拽悬停时整个工作区加高亮，避免用户不知道能放在哪 */
 .shell.is-dropping .workspace { outline: 2px dashed var(--md-primary); outline-offset: -6px; }
 
-.only-narrow { display: none; }
-
-/* ── 窄屏：单栏 + 返回 ───────────────────────────────── */
+/* ── 窄屏：只调编辑器内部布局 ─────────────────────────── */
+/* 目录栏不再随窗口宽度自动收缩：宽窄都保持两栏，收起只靠工具条上的折叠按钮
+   （data-collapsed）。原来那套 data-pane 单栏切换会和手动折叠打架，已移除。 */
 @media (max-width: 900px) {
-  .workspace { grid-template-columns: minmax(0, 1fr); }
-  .shell[data-pane="tree"] .pane-main,
-  .shell[data-pane="editor"] .pane-tree { display: none; }
-  .pane-tree { border-right: 0; }
-  .only-narrow { display: inline-flex; align-items: center; justify-content: center; }
   .tools .btn { height: 26px; padding: 0 8px; font-size: 11px; }
   .brand { max-width: 120px; }
   .search-keys { display: none; }

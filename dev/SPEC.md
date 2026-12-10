@@ -284,7 +284,7 @@ Host 可能不传 `connectionId`：此时若只存在一个会话就用它，否
 ### 7.1 外壳
 
 - 纵向结构：`.shell` 用 **flex column**（topbar / banner / workspace / statusbar），workspace 吃掉剩余高度（`flex: 1 1 auto; min-height: 0`），statusbar `flex: 0 0 auto` 且固定 26px。**不要改回按位置分配行的 `grid-template-rows`**：`#banner` 是 `hidden`（`display:none`）时不占行，grid 会把 workspace 挤进 `auto` 行、statusbar 挤进 `1fr` 行，表现为底栏被撑高或挤出视口。
-- **两栏**：左「目录树」+ 右「编辑器/预览」。**没有二级笔记列表**——全部导航靠树形展开；点文件夹是展开/收起并把它作为新建笔记的落点，点笔记直接打开。窄屏（<900px）折叠成单栏 + 返回按钮（`data-pane` 只有 `tree` / `editor`）。
+- **两栏**：左「目录树」+ 右「编辑器/预览」。**没有二级笔记列表**——全部导航靠树形展开；点文件夹是展开/收起并把它作为新建笔记的落点，点笔记直接打开。目录栏**不随窗口宽度自动收缩**（宽窄都是两栏），收起只靠工具条上的折叠按钮（见 7.3）。
 - **目录树上方的图标条**（`.pane-tree > .tree-tools`，`role="toolbar"`）：新建笔记、新建文件夹（左），刷新、更多（右，中间 `.grow` 撑开）。按钮是 26×26 的 `.tree-act`，**只有 15px 线描 SVG、没有文字**——`title` 给鼠标，`aria-label` 给读屏（`applyStaticI18n` 里对 `[data-i18n-title]` 同时写这两项）。新建笔记用主色（`.is-primary`）作为唯一的强调。
 - **「更多」是弹出菜单**（`openMoreMenu` + `showMenu`），锚在按钮左下：导入 .md / 导入文件夹 · 备份 / 恢复 · 在文件浏览器中打开（文案复用 `importMd` / `importFolder` / `backup` / `restore` / `openFs`，菜单项带 14px 图标与 `data-act`，分组用 `.menu-sep`）。**不要把这些再放回顶栏**——顶栏只留笔记库名、统计、搜索框、视图切换。
 - 菜单交互细节：点「更多」再点一次收起（`S.menuAnchor` 在 `menuOut` 里豁免锚点自身的 mousedown，否则会先关后开、看着像点不动）；`Esc` 收起；菜单展开时锚点 `aria-expanded="true"`，收起或选中任一项后复位并清空 `#menu-root`。
@@ -319,5 +319,5 @@ sidecar 不主动推消息给 UI（协议里 sidecar 只应答请求），所以
   - 宽度夹在 `TREE_W_MIN=180`、`TREE_W_MAX=480`，且不超过 workspace 宽度的 50%（`clampTreeW`）。拖到超宽被静默夹住。
 - **折叠/展开**：tree-tools 里的 `#btn-collapse` 收起目录栏，折叠后目录栏收成 28px 竖条（`.shell[data-collapsed="1"]`），只留一个 `#btn-expand` 展开按钮（tree-tools 整块 `display:none`，别让一排按钮挤在竖条里）。折叠态手柄不再响应拖拽。
 - **持久化**：`LAYOUT_KEY + connectionId` 存 `{ treeW, collapsed }`，`init` 时 `loadTreeLayout()` 读回并 `applyTreeLayout()`。宽度与折叠态都按连接记，不同笔记库各记各的。
-- **窄屏（≤900px）**：单栏模式，`bindTreeResize` 里 `window.innerWidth <= 900` 直接 return，手柄不响应；折叠/展开按钮仍可用但视觉上被单栏覆盖。
+- **窄屏**：已移除旧的 ≤900px 单栏切换（`data-pane` + `.only-narrow`），目录栏宽窄都是两栏，`bindTreeResize` 里不再有宽度守卫，手柄任何宽度都能拖。收起只靠折叠按钮。
 - 拖拽改宽的 pointermove 只改 CSS 变量 + 重设 grid，不触碰 `renderTree()`，所以拖动时目录树不重排、不闪。
