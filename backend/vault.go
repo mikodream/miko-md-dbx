@@ -1427,12 +1427,16 @@ func openInFileManager(dir, target string) error {
 }
 
 // ------------------------------------------------------------- filesystem ---
+// 注意：filesystem/* 的返回是给**宿主**解码的（Rust serde），不是给我们自己的 UI 用。
+// 宿主的 PluginFilesystemEntry 把 size / modifiedAt 声明为字符串，这里若输出 number，
+// 宿主会报 `invalid type: number, expected a string` 并让整个文件浏览器打不开。
+// 我们自己的 UI 走 notes/* 契约（那里 modifiedAt 才是 number），两套不要混。
 type fsEntry struct {
 	Name        string `json:"name"`
 	URI         string `json:"uri"`
 	Kind        string `json:"kind"`
-	Size        *int64 `json:"size,omitempty"`
-	ModifiedAt  *int64 `json:"modifiedAt,omitempty"`
+	Size        string `json:"size,omitempty"`
+	ModifiedAt  string `json:"modifiedAt,omitempty"`
 	ContentType string `json:"contentType,omitempty"`
 }
 
@@ -1503,10 +1507,8 @@ func fsEntryFrom(rel string, e fs.DirEntry) fsEntry {
 		return entry
 	}
 	if entry.Kind != "directory" {
-		size := info.Size()
-		modified := info.ModTime().UnixMilli()
-		entry.Size = &size
-		entry.ModifiedAt = &modified
+		entry.Size = strconv.FormatInt(info.Size(), 10)
+		entry.ModifiedAt = strconv.FormatInt(info.ModTime().UnixMilli(), 10)
 	}
 	if entry.Kind == "file" || entry.Kind == "other" {
 		entry.ContentType = contentTypeForName(e.Name())
@@ -1539,10 +1541,8 @@ func (v *Vault) fsEntryFor(rel string) (fsEntry, *rpcError) {
 		entry.Kind = "other"
 	}
 	if entry.Kind != "directory" {
-		size := info.Size()
-		modified := info.ModTime().UnixMilli()
-		entry.Size = &size
-		entry.ModifiedAt = &modified
+		entry.Size = strconv.FormatInt(info.Size(), 10)
+		entry.ModifiedAt = strconv.FormatInt(info.ModTime().UnixMilli(), 10)
 	}
 	if entry.Kind == "file" || entry.Kind == "other" {
 		entry.ContentType = contentTypeForName(name)

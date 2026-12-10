@@ -285,6 +285,8 @@ Host 可能不传 `connectionId`：此时若只存在一个会话就用它，否
 | `filesystem/rename` | `sourceUri`、`targetUri`、`overwrite` | `{ success, message?, entry? }` |
 
 - `kind` ∈ `file` / `directory` / `symlink` / `other`；`name` 是单段名，不含 `/`、`\`、`.`、`..`。
+- **`size` / `modifiedAt` 必须是字符串**（`strconv.FormatInt`，字节数 / epoch 毫秒的十进制）。宿主用 Rust serde 严格解码 `PluginFilesystemEntry`，这两个字段声明为字符串，输出 JSON number 会让宿主报 `Failed to decode plugin 'miko.md.notes' result: invalid type: number, expected a string`，整个文件浏览器打不开。
+  - 这与 `notes/*` 契约**不同**：`notes/tree`、`notes/list`、`notes/read` 里的 `modifiedAt` / `size` 是 **number**，那是给我们自己的 UI 用的，两套不要混。`fsEntry` 和 `listEntry` 是两个结构体，别看到字段同名就一起去改。
 - 隐藏项**要**出现在这一层（用户就是在看真实目录）。
 - 分页：`limit` 默认 200、上限 500；`nextCursor` 为不透明字符串（比如已返回条数的十进制），最后一页省略。
 - `etag` 用 `size + "-" + modifiedAt`；`write` 传了 `etag` 且不匹配 → `CONFLICT`。
