@@ -227,6 +227,8 @@ UI 侧 `actionRevealInFolder` **优先后端**（能选中文件），仅在 `UN
 
 > 构建提醒：Windows 上 `bin/miko-md-notes` 与 `bin/miko-md-notes.exe` 并存时，执行无后缀路径会静默跑到同名 `.exe`（可能正是旧版本），表现为「构建成功但新 RPC 报 METHOD_NOT_FOUND」。产物统一输出为 `miko-md-notes.exe`；`dev/ui-test*.mjs` 已改成挑两者中 mtime 更新的那个。
 
+> 提交前必须跑 `gofmt -w backend/*.go`。**Windows 上有个陷阱**：`core.autocrlf=true` 会把检出转成 CRLF，而 `gofmt` 只认 LF，于是 `gofmt -l backend` 会把**所有** Go 文件都列出来，看起来像「全都没格式化」，真正的对齐问题（比如往 map 字面量里加一个更长的键，导致整块对齐基准变化）反而被淹没。判断方法：先 `gofmt -d <file>` 看差异是不是整个文件——是整个文件就是换行符问题，是局部几行就是真的没格式化。仓库侧已用 `.gitattributes` 钉死 `eol=lf`，所以 CI（Linux）看到的始终是 LF，本地看到的 CRLF 差异不会进仓库。
+
 ## 5. 备份与恢复（zip，流式分块）
 
 备份产物是一个 zip，解压后回到笔记库结构（含 `_assets`）。**备份文件本身写进 Sidecar 的数据目录**（`DBX_PLUGIN_DATA_DIR`，未设置时用 `os.TempDir()`），不污染笔记库。
