@@ -537,15 +537,19 @@ try {
   ok("点菜单项后菜单收起", $("#menu-root").hidden !== false && menuItems().length === 0 &&
     moreBtn.getAttribute("aria-expanded") === "false", $("#menu-root").innerHTML.slice(0, 120));
 
-  // 进入子目录：点「工作」应列出周报.md / 深层 / 随手记.md
+  // 进入子目录：点「工作」列出深层 / 随手记.md。注意此时周报.md 已被前面的拖拽用例
+  // 移到库根了（existsSync(vault/周报.md)），所以工作/ 里只剩 深层/（内含 随手记.md）。
   // 点行会触发异步 renderFsBrowser()，得等面包屑切到 /工作 且列表稳定，不能死等固定毫秒
   const fsCrumb = () => doc.querySelector(".fs-crumb-path")?.textContent || "";
   fsRows().find((r) => r.querySelector(".fs-name")?.textContent === "工作")
     .dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-  await waitFor(() => fsCrumb() === "/工作" && fsNames().includes("周报.md") && fsNames().includes("深层"),
-    "进入工作子目录（crumb=" + fsCrumb() + " names=" + JSON.stringify(fsNames()) + "）", 6000);
-  ok("进入子目录列出内容", fsNames().includes("周报.md") && fsNames().includes("深层"),
-    JSON.stringify(fsNames()));
+  await waitFor(() => fsCrumb() === "/工作" && fsNames().includes("深层") && fsNames().includes("随手记.md"),
+    "进入工作子目录（crumb=" + fsCrumb()
+    + " rows=" + fsRows().length
+    + " names=" + JSON.stringify(fsNames())
+    + " listHTML=" + doc.querySelector(".fs-list")?.innerHTML.slice(0, 200) + "）", 6000);
+  ok("进入子目录列出内容（深层 + 随手记.md）",
+    fsNames().includes("深层") && fsNames().includes("随手记.md"), JSON.stringify(fsNames()));
 
   // 工具条：返回上一级（回到根）
   const fsAct = (key) => $("#modal-root")?.querySelector(`[data-fs="${key}"]`);
