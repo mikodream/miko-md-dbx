@@ -83,6 +83,15 @@ if (!manifest) {
   if (manifest.icon && !fs.existsSync(path.join(ROOT, manifest.icon))) {
     fail(`manifest.json icon 指向的文件不存在: ${manifest.icon}`);
   }
+  const allowedFilesystemCapabilities = new Set(["read", "write", "delete", "rename", "mkdir"]);
+  for (const contribution of manifest.contributions || []) {
+    if (contribution.type !== "filesystem-provider") continue;
+    for (const capability of contribution.capabilities || []) {
+      if (!allowedFilesystemCapabilities.has(capability)) {
+        fail(`filesystem-provider capability 不受 DBX manifest 支持: ${capability}`);
+      }
+    }
+  }
   const ui = manifest.entrypoints && manifest.entrypoints.ui;
   if (!ui || !ui.entry) {
     fail("manifest.json 缺少 entrypoints.ui.entry");
