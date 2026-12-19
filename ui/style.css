@@ -84,14 +84,14 @@ body { overflow: hidden; }
 
 .search-wrap { position: relative; flex: 1 1 auto; min-width: 120px; max-width: 500px; margin: 0 auto; }
 .search {
-  width: 100%; height: 30px; padding: 0 10px;
+  width: 100%; height: 36px; padding: 0 10px;
   border: 1px solid var(--md-border); border-radius: var(--md-radius-sm);
   background: var(--md-bg); color: var(--md-fg);
-  font-family: var(--md-sans); font-size: 12px; outline: none;
+  font-family: var(--md-sans); font-size: 13px;
 }
 .search-wrap .search { padding-right: 78px; }
 .search-wrap .search::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
-.search:focus { border-color: var(--md-primary); }
+.search:focus-visible { border-color: var(--md-primary); outline: 2px solid color-mix(in srgb, var(--md-primary) 45%, transparent); outline-offset: 1px; }
 .search-keys {
   position: absolute; top: 50%; right: 6px; transform: translateY(-50%);
   display: inline-flex; align-items: center; gap: 3px; pointer-events: none;
@@ -106,7 +106,7 @@ body { overflow: hidden; }
 .tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 
 .btn {
-  height: 28px; padding: 0 10px;
+  min-height: 34px; padding: 0 12px;
   border: 1px solid var(--md-border); border-radius: var(--md-radius-sm);
   background: var(--md-bg); color: var(--md-fg);
   font-family: var(--md-sans); font-size: 12px; cursor: pointer;
@@ -117,14 +117,19 @@ body { overflow: hidden; }
 .btn-primary { background: var(--md-primary); border-color: var(--md-primary); color: var(--md-primary-fg); }
 .btn-primary:hover { filter: brightness(1.06); background: var(--md-primary); }
 .btn-danger { background: var(--md-danger); border-color: var(--md-danger); color: #fff; }
-.btn-small { height: 24px; padding: 0 8px; font-size: 11px; }
+.btn-small { min-height: 30px; padding: 0 9px; font-size: 12px; }
 
 .icon-btn {
-  width: 26px; height: 26px; padding: 0; line-height: 1;
+  width: 34px; height: 34px; padding: 0; line-height: 1;
   border: 1px solid var(--md-border); border-radius: var(--md-radius-sm);
   background: var(--md-bg); color: var(--md-fg); cursor: pointer; font-size: 14px;
 }
 .icon-btn:hover { background: var(--md-hover); }
+.icon-btn:focus-visible, .btn:focus-visible, .doc-tab-close:focus-visible,
+.tree-act:focus-visible, .menu-item:focus-visible, .search-result:focus-visible {
+  outline: 2px solid var(--md-primary);
+  outline-offset: 2px;
+}
 
 /* 视图切换：滑块跟随当前标签，参照 liquid 分段控件 */
 .view-switch {
@@ -148,8 +153,8 @@ body { overflow: hidden; }
 }
 .view-switch label {
   position: relative; z-index: 2;
-  padding: 5px 10px;
-  font-size: 11px; font-weight: 500; letter-spacing: 0.2px;
+  padding: 7px 10px;
+  font-size: 12px; font-weight: 500; letter-spacing: 0.2px;
   color: var(--md-muted-fg);
   cursor: pointer; white-space: nowrap;
   transition: color 0.3s ease, transform 0.2s ease;
@@ -244,7 +249,7 @@ body { overflow: hidden; }
   position: absolute; top: 50%; left: var(--pane-edge);
   transform: translate(-50%, -50%);
   z-index: 6;
-  width: 22px; height: 22px; padding: 0; margin: 0;
+  width: 34px; height: 34px; padding: 0; margin: 0;
   display: flex; align-items: center; justify-content: center;
   border: 1px solid var(--md-border);
   border-radius: 50%;
@@ -292,7 +297,7 @@ body { overflow: hidden; }
 
 .tree-act {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 26px; height: 26px; padding: 0;
+  width: 34px; height: 34px; padding: 0;
   border: 1px solid transparent; border-radius: var(--md-radius-sm);
   background: transparent; color: var(--md-fg); cursor: pointer;
   transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
@@ -309,7 +314,7 @@ body { overflow: hidden; }
   position: relative;
   display: flex; align-items: center; gap: 5px;
   padding: 3px 6px; border-radius: var(--md-radius-sm);
-  cursor: pointer; font-size: 12px;
+  cursor: pointer; font-size: 13px;
   user-select: none; -webkit-user-select: none;
   -webkit-user-drag: none;   /* 关键：不能是 element，否则 WebKit 启动原生拖拽、抢走 pointer 事件 */
   white-space: nowrap; overflow: hidden;
@@ -423,7 +428,7 @@ body.is-tree-dragging .tree-row { cursor: grabbing; }
 }
 .doc-tab-close {
   display: inline-flex; align-items: center; justify-content: center;
-  flex: 0 0 auto; width: 18px; height: 18px; padding: 0;
+  flex: 0 0 auto; width: 28px; height: 28px; padding: 0;
   border: 0; border-radius: 4px;
   background: transparent; color: inherit; cursor: pointer; opacity: 0.55;
 }
@@ -442,7 +447,7 @@ body.is-tree-dragging .tree-row { cursor: grabbing; }
   background: var(--md-surface);
 }
 .tb {
-  height: 26px; min-width: 26px; padding: 0;
+  height: 34px; min-width: 34px; padding: 0 4px;
   display: inline-flex; align-items: center; justify-content: center;
   border: 1px solid transparent; border-radius: var(--md-radius-sm);
   background: transparent; color: var(--md-fg);
@@ -570,16 +575,17 @@ p:first-child, h1:first-child, h2:first-child { margin-top: 0; }
 .statusbar {
   flex: 0 0 auto;
   display: flex; align-items: center; gap: 10px;
-  height: 26px; padding: 0 12px;
+  min-height: 32px; padding: 3px 12px;
   border-top: 1px solid var(--md-border);
   background: var(--md-surface);
-  font-size: 11px; color: var(--md-muted-fg);
+  font-size: 12px; color: var(--md-muted-fg);
 }
 .st-path { font-family: var(--md-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40%; }
 .st-msg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40%; }
 .st-msg.is-error { color: var(--md-danger); }
 .st-spacer { flex: 1 1 auto; }
 .st-auto { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.st-auto input { width: 16px; height: 16px; }
 .st-save.is-dirty { color: var(--md-primary); }
 .st-save.is-error { color: var(--md-danger); }
 
@@ -619,7 +625,7 @@ p:first-child, h1:first-child, h2:first-child { margin-top: 0; }
   padding: 8px 12px; border-radius: var(--md-radius-sm);
   background: var(--md-surface); color: var(--md-fg);
   border: 1px solid var(--md-border); box-shadow: var(--md-shadow);
-  font-size: 12px; line-height: 1.5; cursor: pointer;
+  font-size: 13px; line-height: 1.55; cursor: pointer;
   animation: toast-in 0.16s ease-out;
 }
 .toast.is-error { border-left: 3px solid var(--md-danger); }
@@ -630,7 +636,7 @@ p:first-child, h1:first-child, h2:first-child { margin-top: 0; }
 .modal-root { position: fixed; inset: 0; z-index: 80; }
 .modal-backdrop {
   position: absolute; inset: 0; display: grid; place-items: center;
-  background: rgba(0, 0, 0, 0.35); padding: 20px;
+  background: rgba(0, 0, 0, 0.35); padding: 20px; overscroll-behavior: contain;
 }
 .modal-card {
   width: min(420px, 100%); padding: 16px;
@@ -744,7 +750,7 @@ p:first-child, h1:first-child, h2:first-child { margin-top: 0; }
   box-shadow: var(--md-shadow); pointer-events: auto;
 }
 .menu-item {
-  display: block; width: 100%; padding: 6px 9px; text-align: left;
+  display: block; width: 100%; min-height: 36px; padding: 8px 10px; text-align: left;
   border: 0; border-radius: 4px; background: transparent; color: inherit;
   font-family: var(--md-sans); font-size: 12px; cursor: pointer;
 }
@@ -760,15 +766,64 @@ p:first-child, h1:first-child, h2:first-child { margin-top: 0; }
 /* 拖拽悬停时整个工作区加高亮，避免用户不知道能放在哪 */
 .shell.is-dropping .workspace { outline: 2px dashed var(--md-primary); outline-offset: -6px; }
 
-/* ── 窄屏：只调编辑器内部布局 ─────────────────────────── */
-/* 目录栏不再随窗口宽度自动收缩：宽窄都保持两栏，收起只靠工具条上的折叠按钮
-   （data-collapsed）。原来那套 data-pane 单栏切换会和手动折叠打架，已移除。 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ── 窄屏：优先保留编辑空间，低频操作分两行展示 ──────── */
 @media (max-width: 900px) {
-  .tools .btn { height: 26px; padding: 0 8px; font-size: 11px; }
-  .brand { max-width: 120px; }
+  .topbar { min-height: 82px; flex-wrap: wrap; gap: 6px 8px; padding: 6px 8px; }
+  .brand { flex: 0 1 110px; max-width: 110px; }
+  .brand-stats { font-size: 10px; }
+  .search-wrap { order: 3; flex: 1 1 100%; max-width: none; min-width: 0; margin: 0; }
+  .tools { flex: 1 1 auto; min-width: 0; }
+  .view-switch label { padding: 5px 8px; }
   .search-keys { display: none; }
   .search-wrap .search { padding-right: 10px; }
   .editor-body { grid-template-columns: minmax(0, 1fr); }
   .editor-body[data-view="split"] { grid-template-rows: 1fr 1fr; }
   .editor-body[data-view="split"] .editor-col { border-right: 0; border-bottom: 1px solid var(--md-border); }
+}
+
+@media (max-width: 760px) {
+  .workspace { --pane-edge: min(var(--tree-w), 48vw); }
+  .shell[data-collapsed="1"] .workspace { --pane-edge: 0px; }
+  .pane-toggle { top: auto; left: 8px; right: auto; bottom: 8px; transform: none; width: 34px; height: 34px; }
+  .shell[data-collapsed="1"] .pane-toggle { top: auto; left: 8px; right: auto; bottom: 8px; transform: none; }
+  .shell[data-collapsed="1"] .pane-toggle:active { transform: scale(0.95); }
+}
+
+@media (max-width: 600px) {
+  .banner { flex-wrap: wrap; align-items: flex-start; }
+  .banner-text { flex-basis: 100%; }
+  .tree-tools { gap: 2px; padding-inline: 4px; }
+  .tree-act { width: 32px; height: 32px; }
+  .doc-head { min-height: 38px; }
+  .md-toolbar { padding: 3px 5px; gap: 2px; }
+  .tb { width: 32px; min-width: 32px; height: 32px; }
+  .md-toolbar { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+  .md-toolbar .tb-sep { flex: 0 0 1px; }
+  .md-toolbar .tb-export { position: sticky; right: 0; margin-left: auto; background: var(--md-surface); box-shadow: -8px 0 10px var(--md-surface); }
+  .statusbar { gap: 6px; padding-inline: 6px; }
+  .statusbar .btn-small { min-height: 30px; padding-inline: 7px; font-size: 11px; }
+  .st-path { max-width: 30%; }
+  .st-msg { max-width: 28%; }
+  .st-auto { font-size: 10px; }
+}
+
+@media (max-width: 760px) {
+  .editor-body[data-view="split"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+  .editor-body[data-view="split"] .editor-col { border-right: 0; border-bottom: 1px solid var(--md-border); }
+}
+
+@media (max-width: 400px) {
+  .brand { flex-basis: 74px; max-width: 74px; }
+  .view-switch label { padding-inline: 6px; font-size: 10px; }
+  .workspace { --pane-edge: min(var(--tree-w), 46vw); }
+  .statusbar .st-msg { display: none; }
 }

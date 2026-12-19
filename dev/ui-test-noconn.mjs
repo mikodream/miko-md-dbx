@@ -2,6 +2,7 @@
 import jsdomPkg from "jsdom";
 const { JSDOM, VirtualConsole } = jsdomPkg;
 import path from "node:path";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const PROJECT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -52,6 +53,10 @@ ok("无 connectionId 时显示提示页", !$("#nocontext").hidden, "hidden=" + $
 ok("提示页有标题与说明", $("#noc-title").textContent.length > 0 && $("#noc-body").textContent.length > 0,
   $("#noc-title").textContent + " | " + $("#noc-body").textContent);
 ok("提示页给出线索", $("#noc-hint").textContent.length > 0, $("#noc-hint").textContent);
+ok("动态状态区域支持读屏播报", $("#status-save").getAttribute("aria-live") === "polite" && $("#toasts").getAttribute("aria-live") === "polite");
+ok("编辑器与搜索框有可访问名称", !!$("#wysiwyg").getAttribute("aria-label") && !!$("#search").getAttribute("aria-label"));
+ok("搜索弹窗有可访问名称", !!$("#search-modal .search-modal-card[role='dialog'][aria-labelledby='search-modal-title']") && !!$("#search-modal-title"));
+ok("窄屏布局断点已定义", /@media\s*\(max-width:\s*600px\)/.test(readFileSync(path.join(UI, "style.css"), "utf8")));
 $("#noc-copy").dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
 await sleep(200);
 ok("复制按钮走 dbxPlugin.copy", calls.copy.length === 1, JSON.stringify(calls.copy));

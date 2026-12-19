@@ -17,7 +17,7 @@
       <span id="vault-stats" class="brand-stats"></span>
     </div>
     <div class="search-wrap">
-      <input id="search" class="search" type="search" autocomplete="off" spellcheck="false" data-i18n-ph="searchPlaceholder">
+      <input id="search" class="search" type="search" autocomplete="off" spellcheck="false" data-i18n-ph="searchPlaceholder" data-i18n-aria="searchLabel">
       <span class="search-keys" aria-hidden="true">
         <kbd class="search-key">Ctrl</kbd>
         <kbd class="search-key">K</kbd>
@@ -60,7 +60,7 @@
         <span class="pane-title" data-i18n="treeTitle"></span>
         <span id="tree-count" class="pane-meta"></span>
       </header>
-      <div id="tree" class="tree scroll"></div>
+      <div id="tree" class="tree scroll" role="region" data-i18n-aria="treeLabel"></div>
     </aside>
 
     <button id="pane-resize" class="pane-resize" type="button" aria-hidden="true" tabindex="-1" data-i18n-title="resizePane"></button>
@@ -95,7 +95,7 @@
       <div id="editor-body" class="editor-body" data-view="split">
         <div class="editor-col">
           <textarea id="editor" class="editor" spellcheck="false" wrap="soft" disabled></textarea>
-          <div id="wysiwyg" class="wysiwyg preview scroll" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true"></div>
+          <div id="wysiwyg" class="wysiwyg preview scroll" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" data-i18n-aria="editorLabel"></div>
           <div id="placeholder" class="placeholder" hidden>
             <h2 id="ph-title" class="ph-title"></h2>
             <p id="ph-body" class="ph-body"></p>
@@ -114,14 +114,15 @@
 
   <footer class="statusbar">
     <span id="status-path" class="st-path"></span>
-    <span id="status-msg" class="st-msg"></span>
+    <span id="status-msg" class="st-msg" role="status" aria-live="polite"></span>
     <span class="st-spacer"></span>
     <span id="status-words" class="st-words"></span>
     <label class="st-auto" id="st-auto-label">
       <input id="auto-save" type="checkbox" checked>
       <span data-i18n="autoSave"></span>
     </label>
-    <span id="status-save" class="st-save"></span>
+    <span id="status-save" class="st-save" aria-live="polite" aria-atomic="true"></span>
+    <button id="btn-retry-save" class="btn btn-small" type="button" hidden data-i18n="retrySave"></button>
   </footer>
 </div>
 
@@ -140,11 +141,12 @@
   <div class="drop-card"><span data-i18n="dropHint"></span></div>
 </div>
 
-<div id="toasts" class="toasts"></div>
+<div id="toasts" class="toasts" role="status" aria-live="polite" aria-atomic="false"></div>
 <div id="search-modal" class="search-modal" hidden>
   <div class="search-modal-backdrop"></div>
-  <div class="search-modal-card" role="dialog" aria-modal="true">
-    <input id="search-modal-input" class="search-modal-input" type="search" autocomplete="off" spellcheck="false" data-i18n-ph="searchPlaceholder">
+  <div class="search-modal-card" role="dialog" aria-modal="true" aria-labelledby="search-modal-title" tabindex="-1">
+    <h2 id="search-modal-title" class="sr-only" data-i18n="searchLabel"></h2>
+    <input id="search-modal-input" class="search-modal-input" type="search" autocomplete="off" spellcheck="false" data-i18n-ph="searchPlaceholder" data-i18n-aria="searchLabel">
     <div id="search-modal-results" class="search-modal-results scroll"></div>
     <div class="search-modal-foot">
       <span data-i18n="searchHint"></span>

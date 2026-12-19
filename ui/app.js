@@ -7,13 +7,13 @@
   /* ── 文案字典：所有可见字符串都在这里 ── */
   const I18N = {
     zh: {
-      searchPlaceholder: "搜索笔记标题或内容…", searchHint: "↑↓ 选择 · Enter 打开 · Esc 关闭", searchEmptyHint: "输入关键字搜索笔记标题或内容",
+      searchPlaceholder: "搜索笔记标题或内容…", searchLabel: "搜索笔记", editorLabel: "笔记编辑器", treeLabel: "笔记目录", searchHint: "↑↓ 选择 · Enter 打开 · Esc 关闭", searchEmptyHint: "输入关键字搜索笔记标题或内容",
       nameMatch: "文件名", newNote: "新建笔记", newFolder: "新建文件夹", importMd: "导入 .md", importFolder: "导入文件夹",
       resizePane: "拖动调整目录栏宽度", collapsePane: "收起目录栏", expandPane: "展开目录栏",
       backup: "备份", restore: "恢复", openFs: "文件浏览器", refresh: "刷新", more: "更多", exportNote: "导出", treeTitle: "目录", resultsTitle: "搜索结果", clearSearch: "清除", closeTab: "关闭标签",
       viewEdit: "实时", viewSplit: "分屏", viewPreview: "阅读", treeEmpty: "笔记库还是空的", listEmpty: "从左边目录树选一篇笔记",
       movedTo: "已移动到 {dir}", moveSelf: "不能移动到它自己或它的子目录", moveSameDir: "已经在这个目录里了", noResults: "没有匹配的内容",
-      statusSaved: "已保存", statusUnsaved: "未保存", statusSaving: "保存中…", statusFailed: "保存失败", autoSave: "自动保存", words: "字",
+      statusSaved: "已保存", statusUnsaved: "未保存", statusSaving: "保存中…", statusFailed: "保存失败", retrySave: "重试保存", autoSave: "自动保存", words: "字", saveFailedHint: "检查笔记库是否可写，然后重试。",
       backToList: "返回列表", back: "返回", copy: "复制", copied: "已复制到剪贴板", cancel: "取消", ok: "确定",
       tbPara: "正文", tbBold: "粗体", tbItalic: "斜体", tbCode: "行内代码", tbCodeBlock: "代码块", tbLink: "链接", tbUl: "无序列表", tbTask: "任务列表",
       tbQuote: "引用", tbHr: "分隔线", tbImage: "图片", tbH1: "一级标题", tbH2: "二级标题", dropHint: "松开导入：图片插入到光标处，Markdown 导入笔记库，文件夹保留目录结构",
@@ -45,13 +45,13 @@
         PAYLOAD_TOO_LARGE: "文件太大", UNSUPPORTED: "当前环境不支持这个操作", TIMEOUT: "操作超时", UNKNOWN: "未知错误" }
     },
     en: {
-      searchPlaceholder: "Search titles or content…", searchHint: "↑↓ Navigate · Enter Open · Esc Close", searchEmptyHint: "Type to search note titles or content",
+      searchPlaceholder: "Search titles or content…", searchLabel: "Search notes", editorLabel: "Note editor", treeLabel: "Note tree", searchHint: "↑↓ Navigate · Enter Open · Esc Close", searchEmptyHint: "Type to search note titles or content",
       nameMatch: "Filename", newNote: "New note", newFolder: "New folder", importMd: "Import .md", importFolder: "Import folder",
       resizePane: "Drag to resize the folder pane", collapsePane: "Collapse folder pane", expandPane: "Expand folder pane",
       backup: "Backup", restore: "Restore", openFs: "File browser", refresh: "Refresh", more: "More", exportNote: "Export", treeTitle: "Folders", resultsTitle: "Results", clearSearch: "Clear", closeTab: "Close tab",
       viewEdit: "Live (WYSIWYG)", viewSplit: "Split", viewPreview: "Reading", treeEmpty: "The vault is empty", listEmpty: "Pick a note from the folder tree",
       movedTo: "Moved to {dir}", moveSelf: "Cannot move a folder into itself", moveSameDir: "Already in this folder", noResults: "No matches",
-      statusSaved: "Saved", statusUnsaved: "Unsaved", statusSaving: "Saving…", statusFailed: "Save failed", autoSave: "Auto save", words: "words",
+      statusSaved: "Saved", statusUnsaved: "Unsaved", statusSaving: "Saving…", statusFailed: "Save failed", retrySave: "Retry save", autoSave: "Auto save", words: "words", saveFailedHint: "Check that the vault is writable, then retry.",
       backToList: "Back to list", back: "Back", copy: "Copy", copied: "Copied to clipboard", cancel: "Cancel", ok: "OK",
       tbPara: "Text", tbBold: "Bold", tbItalic: "Italic", tbCode: "Inline code", tbCodeBlock: "Code block", tbLink: "Link", tbUl: "Bullet list", tbTask: "Task list",
       tbQuote: "Quote", tbHr: "Divider", tbImage: "Image", tbH1: "Heading 1", tbH2: "Heading 2", dropHint: "Drop to import: images go to the caret, Markdown into the vault, folders keep their structure",
@@ -99,7 +99,7 @@
   const S = {
     locale: "zh", connectionId: null, booted: false, vault: null, stats: null, tree: [], collapsed: new Set(), currentDir: "", entries: [],
     note: { path: "", name: "", modifiedAt: 0, dirty: false }, tabs: [], hits: null, searchTimer: null, viewMode: "split", autoSave: true,
-    searchModalHits: [], searchModalActive: 0, searchModalTimer: null, searchModalSeq: 0,
+    searchModalHits: [], searchModalActive: 0, searchModalTimer: null, searchModalSeq: 0, searchReturnFocus: null,
     saveState: "saved", saveTimer: null, savingHandle: null, previewTimer: null, cursor: new Map(), bannerAction: null,
     pane: "tree", previewToken: 0, liveToken: 0, liveRendering: false, liveComposing: false, liveRange: null, assets: new Map(), dragDepth: 0, lastError: "", drag: null, pd: null, dropHint: null, fileHint: null,
     moveTarget: "", suppressClickUntil: 0, menuAnchor: null, menuOpenedAt: 0,
@@ -174,6 +174,7 @@
   }
 
   function toast(message, kind) {
+    // 播报统一交给 #toasts 这个 live region，节点本身不再声明，避免嵌套重复朗读
     const node = el("div", { class: "toast" + (kind ? " is-" + kind : ""), text: message });
     node.addEventListener("click", () => node.remove());
     dom.toasts.appendChild(node);
@@ -186,16 +187,20 @@
 
   function showDialog(opts) {
     return new Promise((resolve) => {
+      const returnFocus = document.activeElement;
       let inputEl = null, checkEl = null;
-      const card = el("div", { class: "modal-card", role: "dialog", "aria-modal": "true" }, [el("h2", { class: "modal-title", text: opts.title || "" })]);
+      const dialogTitle = "dialog-title-" + Math.random().toString(36).slice(2);
+      const dialogInput = "dialog-input-" + Math.random().toString(36).slice(2);
+      const dialogCheckbox = "dialog-check-" + Math.random().toString(36).slice(2);
+      const card = el("div", { class: "modal-card", role: "dialog", "aria-modal": "true", "aria-labelledby": dialogTitle }, [el("h2", { id: dialogTitle, class: "modal-title", text: opts.title || "" })]);
       if (opts.message) card.appendChild(el("p", { class: "modal-msg", text: opts.message }));
       if (opts.input) {
-        card.appendChild(el("label", { class: "modal-label", text: opts.input.label || "" }));
-        inputEl = el("input", { class: "modal-input", type: "text", value: opts.input.value || "", spellcheck: "false" });
+        card.appendChild(el("label", { class: "modal-label", for: dialogInput, text: opts.input.label || "" }));
+        inputEl = el("input", { id: dialogInput, class: "modal-input", type: "text", value: opts.input.value || "", spellcheck: "false" });
         card.appendChild(inputEl);
       }
       if (opts.checkbox) {
-        checkEl = el("input", { type: "checkbox", checked: !!opts.checkbox.checked });
+        checkEl = el("input", { id: dialogCheckbox, type: "checkbox", checked: !!opts.checkbox.checked });
         card.appendChild(el("label", { class: "modal-check" }, [checkEl, el("span", { text: opts.checkbox.label || "" })]));
       }
       const cancelBtn = el("button", { class: "btn", type: "button", text: t("cancel") });
@@ -208,10 +213,18 @@
       const finish = (ok) => {
         document.removeEventListener("keydown", onKey, true);
         closeModal();
+        if (returnFocus && returnFocus.isConnected && typeof returnFocus.focus === "function") returnFocus.focus();
         resolve({ ok: !!ok, value: inputEl ? inputEl.value.trim() : "", checked: checkEl ? checkEl.checked : false });
       };
       function onKey(e) {
+        if (dom.modalRoot.hidden) return;
         if (e.key === "Escape") { e.stopPropagation(); finish(false); }
+        else if (e.key === "Tab") {
+          const focusable = [...card.querySelectorAll('input:not([type="hidden"]), button:not(:disabled), [href], [tabindex]:not([tabindex="-1"])')];
+          const first = focusable[0], last = focusable[focusable.length - 1];
+          if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+          else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+        }
         else if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); finish(true); }
       }
       document.addEventListener("keydown", onKey, true);
@@ -360,6 +373,7 @@
   function applyStaticI18n() {
     document.querySelectorAll("[data-i18n]").forEach((n) => { n.textContent = t(n.dataset.i18n); });
     document.querySelectorAll("[data-i18n-ph]").forEach((n) => { n.setAttribute("placeholder", t(n.dataset.i18nPh)); });
+    document.querySelectorAll("[data-i18n-aria]").forEach((n) => { n.setAttribute("aria-label", t(n.dataset.i18nAria)); });
     // 图标按钮没有可见文字：title 给鼠标，aria-label 给读屏
     document.querySelectorAll("[data-i18n-title]").forEach((n) => {
       const label = t(n.dataset.i18nTitle);
@@ -375,14 +389,21 @@
   }
   const setSaveState = (next) => { S.saveState = next; renderStatus(); updateTabStates(); };
 
+  function resetSaveError() {
+    S.lastError = "";
+    if (dom.statusMsg) dom.statusMsg.textContent = "";
+  }
+
   function renderStatus() {
     if (!dom.statusPath) return;
     dom.statusPath.textContent = "/" + (S.note.path || S.currentDir);
     dom.statusWords.textContent = countWords(dom.editor.value) + " " + lang().words;
     dom.statusSave.textContent = t(SAVE_LABEL[S.saveState] || "statusSaved");
     dom.statusSave.className = "st-save" + (S.saveState === "failed" ? " is-error" : S.saveState === "unsaved" ? " is-dirty" : "");
-    dom.statusMsg.textContent = S.lastError || "";
-    dom.statusMsg.classList.toggle("is-error", !!S.lastError);
+    dom.statusMsg.textContent = S.lastError || (S.saveState === "failed" ? t("saveFailedHint") : "");
+    dom.statusMsg.classList.toggle("is-error", !!S.lastError || S.saveState === "failed");
+    const retry = $("btn-retry-save");
+    if (retry) retry.hidden = S.saveState !== "failed" || S.bannerAction === "save";
   }
 
   function renderViewButtons() {
@@ -404,13 +425,18 @@
 
   function renderDocTitle() {
     if (!dom.docTitle) return;
-    const has = !!S.note.path, empty = !S.stats || !S.stats.notes;
+    const has = !!S.note.path;
+    // 统计拿不到时以树为准：不能因为 info 失败就把"有笔记的库"说成空库
+    const notes = (S.stats && typeof S.stats.notes === "number") ? S.stats.notes : countNotes(S.tree);
+    const empty = !notes;
     dom.docTitle.textContent = S.note.path;
     dom.editor.disabled = !has; dom.placeholder.hidden = has; dom.exportBtn.disabled = !has;
     renderTabs();
     if (has) return;
     dom.phTitle.textContent = empty ? t("emptyTitle") : t("listEmpty");
     dom.phBody.textContent = empty ? t("emptyBody") : "";
+    // 库非空时不该还喊"新建第一篇笔记"
+    $("ph-create").textContent = t(empty ? "generateFirst" : "newNote");
     $("ph-import").hidden = !empty;
   }
 
@@ -418,8 +444,27 @@
     if (!dom.vaultName) return;
     if (S.vault) dom.vaultName.textContent = S.vault.name || "MIKO.MD";
     const st = S.stats;
-    dom.vaultStats.textContent = st ? st.notes + " · " + st.folders + " · " + fmtBytes(st.bytes) : "";
-    dom.treeCount.textContent = String(S.hits ? S.hits.length : (st ? st.notes : 0));
+    // 统计字段缺失（老版本 sidecar / info 失败）时不要渲染出「undefined」
+    const num = (v) => (typeof v === "number" && isFinite(v) ? v : null);
+    const notes = num(st && st.notes), folders = num(st && st.folders), bytes = num(st && st.bytes);
+    const parts = [];
+    if (notes != null) parts.push(String(notes));
+    if (folders != null) parts.push(String(folders));
+    if (bytes != null) parts.push(fmtBytes(bytes));
+    dom.vaultStats.textContent = parts.join(" · ");
+    dom.treeCount.textContent = String(S.hits ? S.hits.length : (notes != null ? notes : countNotes(S.tree)));
+    dom.treeCount.hidden = !S.hits && notes == null && !S.tree.length;
+  }
+
+  function countNotes(nodes) {
+    let n = 0;
+    (function walk(list) {
+      for (const x of list || []) {
+        if (x.kind === "note") n++;
+        if (x.children) walk(x.children);
+      }
+    })(nodes);
+    return n;
   }
 
   /* ── 渲染：目录树 ── */
@@ -1132,8 +1177,10 @@
     dom.bannerText.textContent = kind === "deleted" ? d.conflictDeleted : kind === "save" ? d.conflictSaveTitle : d.conflictTitle;
     dom.bannerPrimary.textContent = kind === "deleted" ? d.refresh : d.conflictReload;
     dom.bannerSecondary.textContent = kind === "deleted" ? d.menuCopyPath : d.conflictKeep;
+    // 冲突走横幅时，底栏的「重试保存」要让位，避免两个入口同时喊同一件事
+    renderStatus();
   }
-  const hideBanner = () => { S.bannerAction = null; dom.banner.hidden = true; };
+  const hideBanner = () => { S.bannerAction = null; dom.banner.hidden = true; renderStatus(); };
 
   /* ── 渲染：预览 ── */
   const schedulePreview = () => { clearTimeout(S.previewTimer); S.previewTimer = setTimeout(() => { renderPreview(); }, 120); };
@@ -1672,6 +1719,7 @@
       const data = await call("notes/read", { path: S.note.path }, { silent: !!silent });
       S.note.modifiedAt = data.modifiedAt; S.note.name = data.name; S.note.dirty = false;
       S.note.content = data.content || "";
+      S.lastError = "";
       dom.editor.value = S.note.content;
       hideBanner(); setSaveState("saved"); renderPreview(); renderLive();
     } catch (e) { if (!silent) reportError(errInfo(e)); }
@@ -1704,6 +1752,7 @@
       try {
         const res = await call("notes/write", { path, content, expectedModifiedAt: expected });
         if (S.note.path === path) {
+          resetSaveError();
           S.note.modifiedAt = res.modifiedAt;
           S.note.content = content;
           if (dom.editor.value === content) { S.note.dirty = false; setSaveState("saved"); }
@@ -1712,7 +1761,7 @@
         }
         return true;
       } catch (e) {
-        if (S.note.path === path) setSaveState("failed");
+        if (S.note.path === path) { S.lastError = errInfo(e).message; setSaveState("failed"); }
         if (e && e.code === "CONFLICT") showBanner("save");
         return false;
       } finally { S.savingHandle = null; }
@@ -1740,12 +1789,14 @@
       tab.content = content;
       tab.dirty = false;
       tab.ephemeral = false;
+      S.lastError = "";
       delete tab.extName;
       setSaveState("saved");
       await refreshTree();
       toast(t("importDone", { n: 1 }), "ok");
       return true;
     } catch (e) {
+      S.lastError = errInfo(e).message;
       setSaveState("failed");
       reportError(errInfo(e));
       return false;
@@ -2909,7 +2960,7 @@
     window.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.pd && S.pd.active) endDrag(true); });
   }
 
-  /* ── 视图模式 / 面板 / 搜索 ── */  /* ── 视图模式 / 面板 / 搜索 ── */
+  /* ── 视图模式 / 面板 / 搜索 ── */
   async function loadViewMode() {
     S.viewMode = "split";
     if (!canStorage()) return;
@@ -3062,6 +3113,8 @@
   function renderSearchModalResults() {
     const box = dom.searchModalResults;
     if (!box) return;
+    const focusedIndex = document.activeElement && document.activeElement.classList.contains("search-result")
+      ? Number(document.activeElement.dataset.index) : -1;
     box.textContent = "";
     const q = dom.searchModalInput ? dom.searchModalInput.value.trim() : "";
     if (!q) { box.appendChild(el("div", { class: "empty-hint", text: t("searchEmptyHint") })); return; }
@@ -3083,6 +3136,7 @@
       }, kids);
       btn.addEventListener("click", () => activateSearchModalHit(hit));
       box.appendChild(btn);
+      if (i === focusedIndex) btn.focus();
     });
   }
 
@@ -3115,6 +3169,8 @@
 
   function openSearchModal() {
     if (!S.connectionId || !dom.searchModal) return;
+    if (!dom.searchModal.hidden) return;
+    S.searchReturnFocus = document.activeElement;
     hideMenu();
     dom.searchModal.hidden = false;
     const seed = dom.search ? dom.search.value.trim() : "";
@@ -3132,6 +3188,21 @@
     if (dom.searchModalInput) dom.searchModalInput.value = "";
     S.searchModalHits = []; S.searchModalActive = 0;
     if (dom.searchModalResults) dom.searchModalResults.textContent = "";
+    const prior = S.searchReturnFocus;
+    S.searchReturnFocus = null;
+    if (prior && prior.isConnected && typeof prior.focus === "function") prior.focus();
+  }
+
+  function trapSearchModalFocus(e) {
+    if (e.key !== "Tab" || !dom.searchModal || dom.searchModal.hidden) return;
+    const focusable = [dom.searchModalInput, ...dom.searchModalResults.querySelectorAll("button:not(:disabled)")];
+    if (focusable.length === 1 && document.activeElement === focusable[0]) {
+      e.preventDefault();
+      return;
+    }
+    const first = focusable[0], last = focusable[focusable.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   }
 
   async function activateSearchModalHit(hit) {
@@ -3255,7 +3326,7 @@
     const ids = ("shell boot nocontext noc-title noc-body noc-hint editor wysiwyg preview editor-body placeholder " +
       "ph-title ph-body tree tree-count vault-name vault-stats doc-title doc-tabs status-path " +
       "status-words status-save status-msg search search-modal search-modal-input search-modal-results banner banner-text banner-primary banner-secondary toasts " +
-      "modal-root menu-root drop-overlay file-input zip-input btn-export auto-save").split(" ");
+      "modal-root menu-root drop-overlay file-input zip-input btn-export btn-retry-save auto-save").split(" ");
     ids.forEach((id) => { dom[id.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = $(id); });
     dom.noc = dom.nocontext; dom.exportBtn = dom.btnExport; dom.autoSaveInput = dom.autoSave;
     dom.btnNewNote = $("btn-new-note"); dom.btnNewFolder = $("btn-new-folder");
@@ -3281,6 +3352,14 @@
 
   function bindEvents() {
     cacheDom();
+    on("btn-retry-save", "click", async () => {
+      resetSaveError();
+      if (dom.btnRetrySave) dom.btnRetrySave.disabled = true;
+      const ok = await saveNote(true);
+      if (dom.btnRetrySave) dom.btnRetrySave.disabled = false;
+      if (!ok && S.saveState === "failed") renderStatus();
+      if (ok) toast(t("statusSaved"), "ok");
+    });
     on("btn-new-note", "click", () => actionNewNote());
     on("btn-new-folder", "click", () => actionNewFolder());
     on("btn-refresh", "click", manualRefresh);
@@ -3306,6 +3385,7 @@
     dom.search.addEventListener("input", onSearchInput);
     dom.searchModalInput.addEventListener("input", onSearchModalInput);
     dom.searchModalInput.addEventListener("keydown", onSearchModalKeydown);
+    dom.searchModal.addEventListener("keydown", trapSearchModalFocus);
     dom.searchModal.addEventListener("click", (e) => {
       if (e.target === dom.searchModal || e.target.classList.contains("search-modal-backdrop")) closeSearchModal();
     });

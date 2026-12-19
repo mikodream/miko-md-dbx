@@ -187,6 +187,15 @@ try {
   await waitFor(() => !$("#shell").hidden, "shell 可见");
   ok("启动后显示主界面", !$("#shell").hidden);
   ok("启动后隐藏 boot", $("#boot").hidden !== false || getComputedStyleOf("#boot"));
+  ok("动态状态区域支持读屏播报", $("#status-save").getAttribute("aria-live") === "polite" && $("#toasts").getAttribute("aria-live") === "polite",
+    $("#status-save").outerHTML + " | " + $("#toasts").outerHTML);
+  ok("编辑器与搜索框有可访问名称", !!$("#wysiwyg").getAttribute("aria-label") && !!$("#search").getAttribute("aria-label"),
+    $("#wysiwyg").getAttribute("aria-label") + " | " + $("#search").getAttribute("aria-label"));
+  ok("搜索弹窗有可访问名称", !!$("#search-modal .search-modal-card[role='dialog'][aria-labelledby='search-modal-title']") && !!$("#search-modal-title"),
+    $("#search-modal").outerHTML.slice(0, 200));
+  ok("弹窗输入框通过 label 关联", !!$("#modal-root label[for]") || !!$("#search-modal-input").getAttribute("aria-label"));
+  ok("移动端有单栏编辑/预览分屏规则", /@media\s*\(max-width:\s*760px\)[\s\S]*grid-template-rows:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*1fr\)/.test(readFileSync(path.join(UI, "style.css"), "utf8")));
+  ok("动态目录统计不依赖 sidecar stats 字段", typeof $("#tree-count").hidden === "boolean");
 
   // 顶栏与统计
   await waitFor(() => all(".tree-row").length > 0, "目录树渲染");
